@@ -1,68 +1,79 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MuseRooms</title>
   <link rel="stylesheet" href="style.css">
+  <script defer src="dist/voice.js"></script>
   <script type="module" src="dist/renderer.js"></script>
 </head>
 <body>
-  <img id="room" src="room.webp" alt="Avatar room">
+  <img id="room" src="room.webp" alt="虚拟伙伴的房间">
   <main>
     <header>
       <time id="clock"></time>
       <div id="date"></div>
+      <div id="listening" role="status"></div>
     </header>
-    <section aria-label="Widgets">
+    <section aria-label="小组件">
       <article>
         <h2>
           <svg viewBox="0 0 24 24"><path d="M2 17h20M6 21h12M6 14a6 6 0 0 1 12 0M12 2v3M2 7l2 2M22 7l-2 2"/></svg>
-          Morning brief
+          早间简报
         </h2>
         <p id="brief"></p>
       </article>
       <article>
         <h2>
           <svg viewBox="0 0 24 24"><path d="M4 20h15a2 2 0 0 0 2-2V4H6v14a2 2 0 1 1-4 0V9h4M10 9h7M10 13h7M10 17h4"/></svg>
-          News summary
+          新闻摘要
         </h2>
         <p id="news"></p>
       </article>
     </section>
     <article class="music">
       <svg viewBox="0 0 24 24"><path d="M9 17V5l11-2v12M9 9l11-2"/><ellipse cx="6" cy="17" rx="3" ry="2.5"/><ellipse cx="17" cy="15" rx="3" ry="2.5"/></svg>
-      <div><h2>Now playing</h2>Nothing playing</div>
+      <div><h2>正在播放</h2>暂无音乐</div>
     </article>
   </main>
-  <button id="settings" aria-label="Settings">
+  <button id="settings" aria-label="设置">
     <svg viewBox="0 0 24 24"><path d="M3 6h3m4 0h11M3 12h11m4 0h3M3 18h5m4 0h9"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg>
   </button>
-  <button id="quit" aria-label="Exit MuseRooms"></button>
+  <button id="quit" aria-label="退出 MuseRooms"></button>
   <div id="warning" role="status"></div>
   <dialog aria-labelledby="title">
-    <form>
-      <h1 id="title">Display settings</h1>
-      <label for="imagePath">Room image</label>
+    <form novalidate>
+      <h1 id="title">显示设置</h1>
+      <label for="imagePath">房间图片</label>
       <div class="row">
-        <input id="imagePath" readonly placeholder="Built-in room">
-        <button type="button" id="chooseRoom">Browse</button>
-        <button type="button" id="resetRoom">Reset</button>
+        <input id="imagePath" readonly placeholder="默认房间">
+        <button type="button" id="chooseRoom">浏览</button>
+        <button type="button" id="resetRoom">重置</button>
       </div>
-      <label for="jsonPath">Widget JSON</label>
+      <label for="jsonPath">小组件数据（JSON）</label>
       <div class="row">
-        <input id="jsonPath" readonly placeholder="Sample cards">
-        <button type="button" id="chooseWidgets">Browse</button>
-        <button type="button" id="resetWidgets">Reset</button>
+        <input id="jsonPath" readonly placeholder="示例卡片">
+        <button type="button" id="chooseWidgets">浏览</button>
+        <button type="button" id="resetWidgets">重置</button>
       </div>
-      <label for="minutes">Dim after idle (minutes, 0 disables)</label>
+      <label for="minutes">闲置后调暗屏幕（分钟，填 0 关闭）</label>
       <input id="minutes" type="number" min="0" max="1440" required>
+      <fieldset>
+        <legend>本地语音测试</legend>
+        <p id="voiceStatus" role="status">点击录制，说一次“你好小木”，停顿后再说一次即可唤醒。</p>
+        <div class="row">
+          <button type="button" id="listen">录制唤醒词</button>
+          <button type="button" id="recognize">识别一句话</button>
+          <button type="button" id="speak">测试朗读</button>
+        </div>
+      </fieldset>
       <p id="error" role="alert"></p>
       <footer>
-        <button id="hide" type="button">Hide to tray</button>
-        <button id="cancel" type="button">Cancel</button>
-        <button id="save">Save</button>
+        <button id="hide" type="button">隐藏到托盘</button>
+        <button id="cancel" type="button">取消</button>
+        <button id="save">保存</button>
       </footer>
     </form>
   </dialog>

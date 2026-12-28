@@ -1,3 +1,4 @@
+import { recognize } from "./speech";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerSaveBlocker, Tray } from "electron";
 import { readFile, rename, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -21,7 +22,7 @@ async function load(preferences: Preferences): Promise<Standby> {
       if (room.isEmpty()) throw Error();
       image = room.toDataURL();
     } catch {
-      warnings.push("Choose a readable PNG or JPEG up to 16 MiB.");
+      warnings.push("请选择不超过 16 MiB 的有效 PNG 或 JPEG 图片。");
     }
   }
 
@@ -37,7 +38,7 @@ async function load(preferences: Preferences): Promise<Standby> {
       }
       cards = data;
     } catch {
-      warnings.push("Check the widget JSON (morningBrief and newsSummary, up to 256 KiB).");
+      warnings.push("请检查小组件 JSON 文件，需包含 morningBrief 和 newsSummary，大小不超过 256 KiB。");
     }
   }
   return {
@@ -58,7 +59,7 @@ ipcMain.handle("load", async () => {
 });
 
 ipcMain.handle("save", async (_, preferences: Preferences) => {
-  if (!valid(preferences)) return "Enter a whole number from 0 to 1440.";
+  if (!valid(preferences)) return "请输入 0 到 1440 之间的整数。";
   const standby = await load(preferences);
   if (standby.warning) return standby.warning;
   const temporary = settingsPath + ".tmp";
@@ -71,13 +72,16 @@ ipcMain.handle("choose", async (event, kind: string) => {
   const parent = BrowserWindow.fromWebContents(event.sender)!;
   const result = await dialog.showOpenDialog(parent, {
     properties: ["openFile"],
+    title: kind === "room" ? "选择房间图片" : "选择小组件数据",
+    buttonLabel: "打开",
     filters: [kind === "room"
-      ? { name: "Room image", extensions: ["png", "jpg", "jpeg"] }
-      : { name: "Widget data", extensions: ["json"] }]
+      ? { name: "房间图片", extensions: ["png", "jpg", "jpeg"] }
+      : { name: "小组件数据", extensions: ["json"] }]
   });
   return result.filePaths[0];
 });
 
+ipcMain.handle("recognize", recognize);
 ipcMain.on("quit", () => app.quit());
 app.on("window-all-closed", () => app.quit());
 
@@ -94,14 +98,14 @@ function configureTray(window: BrowserWindow) {
   tray.setToolTip("MuseRooms");
   tray.on("click", show);
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: "Show MuseRooms", click: show },
+    { label: "显示 MuseRooms", click: show },
     {
-      label: "Start at sign-in", type: "checkbox",
+      label: "登录时启动", type: "checkbox",
       enabled: process.platform === "win32" && app.isPackaged,
       checked: app.getLoginItemSettings().openAtLogin,
       click: item => app.setLoginItemSettings({ name: "MuseRooms", openAtLogin: item.checked })
     },
-    { label: "Quit", click: () => app.quit() }
+    { label: "退出", click: () => app.quit() }
   ]));
   ipcMain.on("hide", () => window.hide());
   app.on("second-instance", show);

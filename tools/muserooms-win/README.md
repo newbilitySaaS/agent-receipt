@@ -1,6 +1,6 @@
 # MuseRooms for Windows
 
-Offline standby display for a Surface Pro 6 in landscape (12.3 inches, 2736 × 1824). Electron supplies a frameless kiosk window, native Windows file pickers and consistent Chromium layout across display scaling levels. Its bundled runtime costs disk space but lets us package x64 from Linux and run on the Surface without installing a separate web runtime.
+Offline standby display for a Surface Pro 6 (12.3 inches, 2736 × 1824 landscape or 1824 × 2736 portrait). Electron supplies a frameless kiosk window, native Windows file pickers and consistent Chromium layout across display scaling levels. Its bundled runtime costs disk space but lets us package x64 from Linux and run on the Surface without installing a separate web runtime.
 
 ## Run on Windows
 
@@ -24,10 +24,10 @@ Copy the entire `MuseRooms-win32-x64` folder to the tablet. The executable is un
 
 ## Controls and data
 
-- Tap the sliders at top right to open settings. Browse for files, then tap **Save**. **Reset** clears a path so the next save restores that sample. **Cancel** discards edits.
+- Tap the sliders at top right to open settings. Browse for files, then tap **保存**. **重置** clears a path so the next save restores that sample. **取消** discards edits.
 - Press **Esc** to quit the app or tap the bottom-right 64 × 64 CSS pixels on standby. Windows shortcuts and system controls remain available. This kiosk runs in the user’s desktop session.
 - After five idle minutes the app darkens the screen with a black overlay. Touch, pointer movement, scrolling or a key restores brightness. Set 0 to disable dimming or choose 1–1440 whole minutes. Electron requests that Windows keep the display awake while running. The overlay leaves hardware brightness and Windows power policies alone.
-- Use a PNG or JPEG up to 16 MiB for the room. A landscape 3:2 image with the avatar right of center works best. The image fills the screen and crops at the edges.
+- Use a PNG or JPEG up to 16 MiB for the room. A landscape 3:2 image with the avatar right of center works best. The image fills the room area and crops at the edges.
 - Choose a UTF-8 JSON file up to 256 KiB containing two nonempty strings. Copy [widgets.json](widgets.json) to an editable location or use this example. Longer text scrolls inside each card.
 
 ```json
@@ -43,7 +43,20 @@ The app reads files on launch and on Save. Save again to refresh edited content.
 
 **Standby** — A red panda in a window seat overlooks a sunrise. A large 24-hour local clock and date sit at top left. Translucent morning brief and news cards appear below, with an idle now-playing card at the bottom. The sliders button sits above the mountain view.
 
+**Portrait** — Rotate the tablet or resize the viewport. The room and Chinese clock/date stay at the top, with full-width cards stacked below. Rotation keeps the current settings and listening session.
+
 **Settings** — A dark dialog over the room shows both selected paths, Browse and Reset controls, an idle timeout and Cancel and Save buttons.
+
+## 本地语音测试
+
+在 Windows 设置中允许桌面应用访问麦克风。点击右上角的设置按钮，找到“本地语音测试”。首次启动时麦克风关闭。语音按钮立即生效，无需保存。
+
+1. 点击 **录制唤醒词**，等提示出现后，在安静处说一次“你好小木”，时长约 1 至 2 秒，然后停顿半秒。第一段有效声音会成为本次监听的样本。
+2. 看到“录制成功”后返回待机画面。用相近的语速重复唤醒词。匹配成功时屏幕恢复亮度并显示“已唤醒”。相似声音可能误触发，环境噪声可能导致漏检。
+3. 点击 **停止监听** 再测试其他功能。停止监听、隐藏到托盘或退出应用都会清除内存中的声音特征。应用不保存录音，也不上传语音。
+4. **识别一句话** 调用 Windows PowerShell 和本机 System.Speech 简体中文听写引擎，使用默认麦克风，识别结果出现在设置中。**测试朗读** 调用系统本地中文语音播报时间。请在 Windows 语言设置中安装简体中文语音识别和语音合成组件。缺少兼容引擎时会显示提示。
+
+Wake detection, one-shot recognition and spoken time are independent tests. The matcher keeps a short spectral template in RAM and compares new utterances with dynamic time warping. Dictation starts a temporary process only on request. System file picker controls follow the Windows display language. User-supplied card content appears verbatim.
 
 ## Credits
 
@@ -51,6 +64,6 @@ Based on [MuseRooms Android](https://github.com/muserooms/android), MIT, © 2026
 
 ## Windows installer and tray
 
-Install NSIS 3.x and add its folder to PATH. Run `npm run installer:win` to create `out\MuseRooms-Setup-0.1.0-x64.exe`. Close any running copy before installing or uninstalling. Run the installer as the current user and open **MuseRooms** from Start. The default location is `%LOCALAPPDATA%\Programs\MuseRooms`.
+Install NSIS 3.x and add its folder to PATH. Run `npm run installer:win` to create `out\MuseRooms-Setup-0.2.0-x64.exe`. Close any running copy before installing or uninstalling. Run the installer as the current user and open **MuseRooms** from Start. The default location is `%LOCALAPPDATA%\Programs\MuseRooms`.
 
-Choose **Settings → Hide to tray** to return to the desktop and allow normal display sleep. Click the red panda in the notification area to restore fullscreen. Right-click it to toggle **Start at sign-in** (packaged Windows app only) or quit. Sign-in launch is off by default. Remove the installed app from Windows Settings → Apps. Preferences are retained.
+Choose **显示设置 → 隐藏到托盘** to return to the desktop and allow normal display sleep. Click the red panda in the notification area to restore fullscreen. Right-click it to toggle **登录时启动** (packaged Windows app only) or quit. Sign-in launch is off by default. Remove the installed app from Windows Settings → Apps. Preferences are retained.

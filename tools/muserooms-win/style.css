@@ -1,6 +1,6 @@
 :root {
   color-scheme: dark;
-  font: 400 clamp(16px, 2.25vh, 44px)/1.42 "Segoe UI", sans-serif;
+  font: 400 clamp(16px, 2.25vh, 44px)/1.42 "Microsoft YaHei UI", "Segoe UI", sans-serif;
   color: #fffaf2;
   background: #10212a;
   --glass: rgba(19, 29, 34, .72);
@@ -143,3 +143,46 @@ footer { margin-top: 1.5em; justify-content: end; }
   article { width: min(45vw, 25rem); }
   #room { object-position: 45% center; }
 }
+
+@media (orientation: portrait) {
+  :root { font-size: clamp(16px, min(3vw, 2vh), 48px); }
+  #room { height: min(48vh, 72vw); object-position: center; }
+  main {
+    background: linear-gradient(180deg, transparent 35%, #10212a 48%),
+                linear-gradient(130deg, #070f19a6, transparent 36%);
+    padding: 5vh 6vw 4vh;
+    justify-content: start;
+    gap: 1.6vh;
+  }
+  header { min-height: 40vh; }
+  #clock { font-size: 15vw; }
+  #date { font-size: 1.1rem; }
+  article { width: 100%; padding: 2vh 4vw; }
+  section { gap: 1.6vh; }
+  article p { margin-top: .3em; }
+  #settings { top: 3vh; right: 5vw; }
+  #warning:not(:empty) { max-width: 88vw; bottom: 3vh; }
+}
+
+#listening:not(:empty) {
+  display: inline-block;
+  margin-top: .6rem;
+  padding: .25rem .7rem;
+  border-radius: 1rem;
+  background: var(--glass);
+  color: var(--gold);
+  font-size: .85rem;
+}
+fieldset {
+  min-width: 0;
+  border: var(--edge);
+  border-radius: 1em;
+  margin: 1.2rem 0 0;
+  padding: .7rem;
+}
+#voiceStatus { margin: 0 0 .7rem; font-size: .9rem; }
+fieldset .row, footer { flex-wrap: wrap; }
+fieldset button { flex: auto; padding: .5em; font-size: .9em; }
+#hide { margin-right: auto; }
+dialog { max-height: 94vh; overflow: auto; }
+button:disabled { opacity: .55; cursor: default; }

@@ -4,6 +4,7 @@ const kiosk: Window["kiosk"] = {
   load: () => ipcRenderer.invoke("load"),
   choose: kind => ipcRenderer.invoke("choose", kind),
   save: preferences => ipcRenderer.invoke("save", preferences),
+  recognize: () => ipcRenderer.invoke("recognize"),
   hide: () => ipcRenderer.send("hide"),
   quit: () => ipcRenderer.send("quit")
 };

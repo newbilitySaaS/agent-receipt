@@ -1,12 +1,13 @@
 Unicode True
 Name "MuseRooms"
-OutFile "out\MuseRooms-Setup-0.1.0-x64.exe"
+OutFile "out\MuseRooms-Setup-0.2.0-x64.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\MuseRooms"
 !define uninstallKey "Software\Microsoft\Windows\CurrentVersion\Uninstall\MuseRooms"
 Page instfiles
 UninstPage uninstConfirm
 UninstPage instfiles
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\SimpChinese.nlf"
 
 Section "MuseRooms"
   SetOutPath "$INSTDIR"
@@ -14,7 +15,7 @@ Section "MuseRooms"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\MuseRooms.lnk" "$INSTDIR\MuseRooms.exe"
   WriteRegStr HKCU "${uninstallKey}" "DisplayName" "MuseRooms"
-  WriteRegStr HKCU "${uninstallKey}" "DisplayVersion" "0.1.0"
+  WriteRegStr HKCU "${uninstallKey}" "DisplayVersion" "0.2.0"
   WriteRegStr HKCU "${uninstallKey}" "DisplayIcon" "$INSTDIR\MuseRooms.exe"
   WriteRegStr HKCU "${uninstallKey}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd
