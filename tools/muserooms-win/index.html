@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MuseRooms</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="dist/renderer.js"></script>
+</head>
+<body>
+  <img id="room" src="room.webp" alt="Avatar room">
+  <main>
+    <header>
+      <time id="clock"></time>
+      <div id="date"></div>
+    </header>
+    <section aria-label="Widgets">
+      <article>
+        <h2>
+          <svg viewBox="0 0 24 24"><path d="M2 17h20M6 21h12M6 14a6 6 0 0 1 12 0M12 2v3M2 7l2 2M22 7l-2 2"/></svg>
+          Morning brief
+        </h2>
+        <p id="brief"></p>
+      </article>
+      <article>
+        <h2>
+          <svg viewBox="0 0 24 24"><path d="M4 20h15a2 2 0 0 0 2-2V4H6v14a2 2 0 1 1-4 0V9h4M10 9h7M10 13h7M10 17h4"/></svg>
+          News summary
+        </h2>
+        <p id="news"></p>
+      </article>
+    </section>
+    <article class="music">
+      <svg viewBox="0 0 24 24"><path d="M9 17V5l11-2v12M9 9l11-2"/><ellipse cx="6" cy="17" rx="3" ry="2.5"/><ellipse cx="17" cy="15" rx="3" ry="2.5"/></svg>
+      <div><h2>Now playing</h2>Nothing playing</div>
+    </article>
+  </main>
+  <button id="settings" aria-label="Settings">
+    <svg viewBox="0 0 24 24"><path d="M3 6h3m4 0h11M3 12h11m4 0h3M3 18h5m4 0h9"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg>
+  </button>
+  <button id="quit" aria-label="Exit MuseRooms"></button>
+  <div id="warning" role="status"></div>
+  <dialog aria-labelledby="title">
+    <form>
+      <h1 id="title">Display settings</h1>
+      <label for="imagePath">Room image</label>
+      <div class="row">
+        <input id="imagePath" readonly placeholder="Built-in room">
+        <button type="button" id="chooseRoom">Browse</button>
+        <button type="button" id="resetRoom">Reset</button>
+      </div>
+      <label for="jsonPath">Widget JSON</label>
+      <div class="row">
+        <input id="jsonPath" readonly placeholder="Sample cards">
+        <button type="button" id="chooseWidgets">Browse</button>
+        <button type="button" id="resetWidgets">Reset</button>
+      </div>
+      <label for="minutes">Dim after idle (minutes, 0 disables)</label>
+      <input id="minutes" type="number" min="0" max="1440" required>
+      <p id="error" role="alert"></p>
+      <footer>
+        <button id="cancel" type="button">Cancel</button>
+        <button id="save">Save</button>
+      </footer>
+    </form>
+  </dialog>
+  <div id="shade"></div>
+</body>
+</html>
