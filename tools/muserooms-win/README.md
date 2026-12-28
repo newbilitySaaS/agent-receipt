@@ -48,3 +48,9 @@ The app reads files on launch and on Save. Save again to refresh edited content.
 ## Credits
 
 Based on [MuseRooms Android](https://github.com/muserooms/android), MIT, © 2026 Atsushi Nakamura and Tsuyoshi Tsurushima. See [upstream license](LICENSE.upstream) and [porting notes](PORTING.md). The red panda room is an original AI-generated placeholder. Meta’s logo, characters and sounds are excluded. This independent port has no Meta affiliation.
+
+## Windows installer and tray
+
+Install NSIS 3.x and add its folder to PATH. Run `npm run installer:win` to create `out\MuseRooms-Setup-0.1.0-x64.exe`. Close any running copy before installing or uninstalling. Run the installer as the current user and open **MuseRooms** from Start. The default location is `%LOCALAPPDATA%\Programs\MuseRooms`.
+
+Choose **Settings → Hide to tray** to return to the desktop and allow normal display sleep. Click the red panda in the notification area to restore fullscreen. Right-click it to toggle **Start at sign-in** (packaged Windows app only) or quit. Sign-in launch is off by default. Remove the installed app from Windows Settings → Apps. Preferences are retained.

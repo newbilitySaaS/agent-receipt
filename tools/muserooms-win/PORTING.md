@@ -23,4 +23,4 @@ Estimates are relative engineering difficulty for a working Windows integration,
 | Bluetooth music | High | Validate Windows Bluetooth audio receiver support, audio routing, track metadata and playback controls across different phones. |
 | Phone gate | Medium–high | Track a selected paired phone through disconnects and suspend, then enforce presence at conversation start. iPhone call and notification integration adds separate permissions and device testing. |
 
-Generated room videos, voice conversations and captions, remotely supplied widgets, notices, scheduled content, startup at boot and OS-level lockdown are also outside this standby port.
+Generated room videos, voice conversations and captions, remotely supplied widgets, notices, scheduled content, machine-wide startup and OS-level lockdown are also outside this standby port.

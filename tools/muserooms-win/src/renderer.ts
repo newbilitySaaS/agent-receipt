@@ -42,6 +42,10 @@ function display(data: Standby) {
   restartTimer();
 }
 
+element("hide").onclick = () => {
+  dialog.close();
+  kiosk.hide();
+};
 element("quit").onclick = () => kiosk.quit();
 element("settings").onclick = () => {
   imagePath.value = current.room;

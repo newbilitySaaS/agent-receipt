@@ -7,7 +7,8 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc",
     "start": "npm run build && electron .",
-    "package:win": "npm run build && electron-packager . MuseRooms --platform=win32 --arch=x64 --out=out --overwrite --asar --ignore=\"^/(src|tsconfig.json|package-lock.json|out|dist/.*[.]png|[.]gitignore)(/|$)\""
+    "package:win": "npm run build && electron-packager . MuseRooms --platform=win32 --arch=x64 --out=out --overwrite --asar --ignore=\"^/(src|installer.nsi|tsconfig.json|package-lock.json|out|dist/.*[.]png|[.]gitignore)(/|$)\"",
+    "installer:win": "npm run package:win && makensis installer.nsi"
   },
   "devDependencies": {
     "@electron/packager": "20.3.1",

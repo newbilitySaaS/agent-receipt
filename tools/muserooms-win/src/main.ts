@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, powerSaveBlocker } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerSaveBlocker, Tray } from "electron";
 import { readFile, rename, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -81,7 +81,40 @@ ipcMain.handle("choose", async (event, kind: string) => {
 ipcMain.on("quit", () => app.quit());
 app.on("window-all-closed", () => app.quit());
 
-app.whenReady().then(() => {
+let tray: Tray;
+
+function configureTray(window: BrowserWindow) {
+  function show() {
+    window.show();
+    window.setKiosk(true);
+    window.focus();
+  }
+
+  tray = new Tray(join(app.getAppPath(), "tray.png"));
+  tray.setToolTip("MuseRooms");
+  tray.on("click", show);
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: "Show MuseRooms", click: show },
+    {
+      label: "Start at sign-in", type: "checkbox",
+      enabled: process.platform === "win32" && app.isPackaged,
+      checked: app.getLoginItemSettings().openAtLogin,
+      click: item => app.setLoginItemSettings({ name: "MuseRooms", openAtLogin: item.checked })
+    },
+    { label: "Quit", click: () => app.quit() }
+  ]));
+  ipcMain.on("hide", () => window.hide());
+  app.on("second-instance", show);
+}
+
+if (process.platform === "win32") app.setAppUserModelId("MuseRooms");
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  void app.whenReady().then(createWindow);
+}
+
+function createWindow() {
   const window = new BrowserWindow({
     frame: false, fullscreen: true, kiosk: true, backgroundColor: "#10212a",
     webPreferences: {
@@ -95,6 +128,13 @@ app.whenReady().then(() => {
   window.webContents.on("before-input-event", (_, input) => {
     if (input.type === "keyDown" && input.key === "Escape") app.quit();
   });
-  powerSaveBlocker.start("prevent-display-sleep");
+  configureTray(window);
+  let blocker = powerSaveBlocker.start("prevent-display-sleep");
+  window.on("hide", () => powerSaveBlocker.stop(blocker));
+  window.on("show", () => {
+    if (!powerSaveBlocker.isStarted(blocker)) {
+      blocker = powerSaveBlocker.start("prevent-display-sleep");
+    }
+  });
   window.loadFile(join(app.getAppPath(), "index.html"));
-});
+}
