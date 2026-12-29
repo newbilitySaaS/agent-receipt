@@ -3,12 +3,13 @@ import { once } from "node:events";
 import { spawn } from "node:child_process";
 import { createWatchdogTimer } from "watchdog-timer";
 import { openLog } from "./logging";
-import { recognize } from "./speech";
+import { defaultService, recognize, serviceOrigin, synthesize } from "./speech";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, powerSaveBlocker, screen, shell, Tray } from "electron";
 import { readFile, rename, stat, writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 
-const defaults: Preferences = { room: "", widgets: "", minutes: 5 };
+const defaults: Preferences = { room: "", widgets: "", minutes: 5, service: defaultService };
+let service = defaultService;
 const settingsPath = join(app.getPath("userData"), "settings.json");
 
 function valid(value: Preferences) {
@@ -56,20 +57,27 @@ ipcMain.handle("load", async () => {
   let preferences = defaults;
   try {
     const saved = JSON.parse(await readFile(settingsPath, "utf8"));
-    if (valid(saved)) preferences = saved;
+    if (valid(saved)) {
+      preferences = { ...saved, service: serviceOrigin(saved.service) ?? defaultService };
+    }
   } catch {
     // First run or unreadable settings. Keep the display usable.
   }
+  service = preferences.service;
   return load(preferences);
 });
 
 ipcMain.handle("save", async (_, preferences: Preferences) => {
   if (!valid(preferences)) return "请输入 0 到 1440 之间的整数。";
+  const origin = serviceOrigin(preferences.service);
+  if (!origin) return "请输入 K1 服务地址，例如 " + defaultService;
+  preferences.service = origin;
   const standby = await load(preferences);
   if (standby.warning) return standby.warning;
   const temporary = settingsPath + ".tmp";
   await writeFile(temporary, JSON.stringify(preferences));
   await rename(temporary, settingsPath);
+  service = origin;
   return standby;
 });
 
@@ -86,7 +94,8 @@ ipcMain.handle("choose", async (event, kind: string) => {
   return result.filePaths[0];
 });
 
-ipcMain.handle("recognize", recognize);
+ipcMain.handle("recognize", (_, recording: ArrayBuffer) => recognize(service, recording));
+ipcMain.handle("synthesize", () => synthesize(service));
 
 const supervised = process.env.MUSEROOMS_SUPERVISED === "1" && process.connected === true;
 const logDirectory = (supervised && process.env.MUSEROOMS_LOG_DIRECTORY)

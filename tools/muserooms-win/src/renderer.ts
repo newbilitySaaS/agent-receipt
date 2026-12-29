@@ -4,6 +4,7 @@ const dialog = document.querySelector("dialog")!;
 const imagePath = element("imagePath") as HTMLInputElement;
 const jsonPath = element("jsonPath") as HTMLInputElement;
 const minutes = element("minutes") as HTMLInputElement;
+const service = element("service") as HTMLInputElement;
 const save = element("save") as HTMLButtonElement;
 let current: Preferences;
 let timer: number | undefined;
@@ -55,6 +56,7 @@ element("settings").onclick = () => {
   imagePath.value = current.room;
   jsonPath.value = current.widgets;
   minutes.value = String(current.minutes);
+  service.value = current.service;
   element("error").textContent = "";
   dialog.showModal();
 };
@@ -76,7 +78,8 @@ document.querySelector("form")!.onsubmit = async event => {
   save.disabled = true;
   try {
     const result = await kiosk.save({
-      room: imagePath.value, widgets: jsonPath.value, minutes: minutes.valueAsNumber
+      room: imagePath.value, widgets: jsonPath.value, minutes: minutes.valueAsNumber,
+      service: service.value.trim()
     });
     if (typeof result === "string") {
       element("error").textContent = result;
@@ -131,37 +134,105 @@ listen.onclick = async () => {
 
 function busy(message: string) {
   voiceStatus.textContent = indicator.textContent = message;
-  hide.disabled = listen.disabled = recognize.disabled = speak.disabled = true;
+  service.disabled = save.disabled = hide.disabled = true;
+  listen.disabled = recognize.disabled = speak.disabled = true;
 }
 
 function done(message: string) {
   voiceStatus.textContent = message;
   indicator.textContent = "";
-  hide.disabled = listen.disabled = recognize.disabled = speak.disabled = false;
+  service.disabled = save.disabled = hide.disabled = false;
+  listen.disabled = recognize.disabled = speak.disabled = false;
+}
+
+function serviceSaved() {
+  if (service.value.trim() === current.service) return true;
+  voiceStatus.textContent = "请先保存新的 K1 地址，再打开设置测试。";
+  return false;
+}
+
+let recorder: MediaRecorder | undefined;
+let playback: AudioBufferSourceNode | undefined;
+let cancelled = false;
+
+dialog.addEventListener("close", () => {
+  cancelled = true;
+  recorder?.stop();
+  playback?.stop();
+});
+
+async function recordSentence() {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } });
+  let timer: number | undefined;
+  try {
+    if (cancelled) return;
+    const mic = new MediaRecorder(stream, { mimeType: "audio/webm;codecs=opus" });
+    recorder = mic;
+    const chunks: Blob[] = [];
+    return await new Promise<Blob>((resolve, reject) => {
+      mic.ondataavailable = event => chunks.push(event.data);
+      mic.onerror = reject;
+      mic.onstop = () => resolve(new Blob(chunks));
+      mic.start();
+      busy("请说一句话，最多录制 6 秒。");
+      recognize.textContent = "停止并识别";
+      recognize.disabled = false;
+      timer = window.setTimeout(() => mic.stop(), 6000);
+    });
+  } finally {
+    window.clearTimeout(timer);
+    recorder = undefined;
+    stream.getTracks().forEach(track => track.stop());
+    recognize.textContent = "识别一句话";
+  }
 }
 
 recognize.onclick = async () => {
-  busy("正在识别，请说话…");
+  if (recorder) {
+    recorder.stop();
+    return;
+  }
+  if (!serviceSaved()) return;
+  cancelled = false;
+  busy("正在打开麦克风…");
   try {
-    done(await kiosk.recognize());
+    const recording = await recordSentence();
+    if (cancelled || !recording) return done("录音已取消。");
+    if (!recording.size) return done("未录到声音，请检查麦克风。");
+    busy("K1 正在识别…");
+    const result = await kiosk.recognize(await recording.arrayBuffer());
+    done("error" in result ? result.error : result.value);
   } catch {
-    done("语音识别暂不可用。");
+    done("录音或提交失败，请检查麦克风和录音权限。");
   }
 };
 
-speak.onclick = () => {
-  const voice = window.speechSynthesis?.getVoices().find(item =>
-    item.localService && /^zh[-_]CN/i.test(item.lang));
-  if (!voice) {
-    done("未找到本地简体中文语音，请安装中文语音包后重试。");
-    return;
+speak.onclick = async () => {
+  if (!serviceSaved()) return;
+  cancelled = false;
+  busy("K1 正在合成语音…");
+  let context: AudioContext | undefined;
+  try {
+    context = new AudioContext();
+    await context.resume();
+    const result = await kiosk.synthesize();
+    if ("error" in result) return done(result.error);
+    if (cancelled) return done("朗读已取消。");
+    const source = context.createBufferSource();
+    source.buffer = await context.decodeAudioData(result.value);
+    if (cancelled) return done("朗读已取消。");
+    source.connect(context.destination);
+    busy("正在朗读…");
+    await new Promise<void>(resolve => {
+      source.onended = () => resolve();
+      source.start();
+      playback = source;
+    });
+    done(cancelled ? "朗读已取消。" : "朗读完成。");
+  } catch {
+    done("朗读失败，请检查 K1 返回的音频格式和本机播放设备。");
+  } finally {
+    playback = undefined;
+    await context?.close();
   }
-  const utterance = new SpeechSynthesisUtterance("你好，我在这里。现在是" +
-    new Date().toLocaleTimeString("zh-CN", { hour: "numeric", minute: "numeric" }));
-  utterance.lang = "zh-CN";
-  utterance.voice = voice;
-  utterance.onend = () => done("朗读完成。");
-  utterance.onerror = () => done("朗读失败，请检查语音包和音频设备。");
-  busy("正在朗读…");
-  speechSynthesis.speak(utterance);
 };

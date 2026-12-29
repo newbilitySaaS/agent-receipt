@@ -10,7 +10,7 @@ Sources — [Android README](https://github.com/muserooms/android#readme), [room
 | ui | index.html and src/renderer.ts render standby, local time, cards and settings. Native file dialogs run in the main process. |
 | screen | style.css uses viewport dimensions, orientation queries and scalable cards. Chromium handles Windows display scaling. |
 | kiosk | BrowserWindow kiosk and fullscreen flags remove chrome. Electron requests display wakefulness. Renderer input resets a dim timer. Android device-owner restrictions would require separate Windows administration. |
-| audio | Web Audio captures 16 kHz audio for local template matching. Windows System.Speech handles one-shot dictation and Web Speech uses a local Chinese synthesis voice. Music remains a placeholder. |
+| audio | Web Audio captures 16 kHz audio for local template matching. For explicit tests, MediaRecorder captures WebM/Opus. The main process calls K1 SenseVoice and Fish through OpenAI-compatible endpoints. Web Audio plays the response. Music remains a placeholder. |
 
 ## Remaining work
 
@@ -37,4 +37,4 @@ The source-only `npm run start:node` comparison uses npm’s Node executable for
 
 The logger explicitly sets the app name before electron-log resolves file transport metadata. Task Scheduler can start outside the project, where inferring the name from package.json fails. Every supervised launch inherits the original log directory.
 
-Linux fault injection exercised process termination, suspended processes and simulated power events. Native Windows sleep, display power transitions, Chinese speech components and the Surface resource budget require hardware validation.
+Linux fault injection exercised process termination, suspended processes and simulated power events. Native Windows sleep, display power transitions, K1 recognition and playback and the Surface resource budget require hardware validation.

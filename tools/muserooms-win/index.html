@@ -61,7 +61,10 @@
       <label for="minutes">闲置后调暗屏幕（分钟，填 0 关闭）</label>
       <input id="minutes" type="number" min="0" max="1440" required>
       <fieldset>
-        <legend>本地语音测试</legend>
+        <legend>语音测试</legend>
+        <label for="service">K1 语音服务地址</label>
+        <input id="service" type="url" spellcheck="false" autocomplete="off" required>
+        <p>唤醒词仅在本机监听。单句录音和朗读文字会发送到 K1。</p>
         <p id="voiceStatus" role="status">点击录制，说一次“你好小木”，停顿后再说一次即可唤醒。</p>
         <div class="row">
           <button type="button" id="listen">录制唤醒词</button>

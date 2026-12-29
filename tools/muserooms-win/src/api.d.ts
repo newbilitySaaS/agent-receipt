@@ -2,7 +2,10 @@ interface Preferences {
   room: string;
   widgets: string;
   minutes: number;
+  service: string;
 }
+
+type SpeechResult<T> = { value: T } | { error: string };
 
 interface Standby {
   preferences: Preferences;
@@ -17,7 +20,8 @@ interface Window {
     load(): Promise<Standby>;
     choose(kind: "room" | "widgets"): Promise<string | undefined>;
     save(preferences: Preferences): Promise<Standby | string>;
-    recognize(): Promise<string>;
+    recognize(recording: ArrayBuffer): Promise<SpeechResult<string>>;
+    synthesize(): Promise<SpeechResult<ArrayBuffer>>;
     dimmed(): void;
     hide(): void;
     quit(): void;

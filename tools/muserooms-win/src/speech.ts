@@ -1,39 +1,63 @@
-import { execFile } from "node:child_process";
-import { join } from "node:path";
-import { promisify } from "node:util";
+export const defaultService = "http://10.0.0.144:9882";
 
-// Windows PowerShell loads the installed desktop recognizer for one utterance.
-// Keep the script fixed. No user input or microphone data goes on the command line.
-const recognizeOnce = `
-$ErrorActionPreference = "Stop"
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-Add-Type -AssemblyName System.Speech
-$culture = [Globalization.CultureInfo]::GetCultureInfo("zh-CN")
-$engine = [System.Speech.Recognition.SpeechRecognitionEngine]::new($culture)
-try {
-  $engine.LoadGrammar([System.Speech.Recognition.DictationGrammar]::new())
-  $engine.SetInputToDefaultAudioDevice()
-  $result = $engine.Recognize([TimeSpan]::FromSeconds(6))
-  if ($result) { [Console]::WriteLine($result.Text) }
-} finally {
-  $engine.Dispose()
-}`;
-
-let recognizing = false;
-
-export async function recognize(): Promise<string> {
-  if (recognizing) return "正在识别，请稍候。";
-  if (process.platform !== "win32") return "语音识别需要 Windows 中文语音包。";
-  recognizing = true;
+export function serviceOrigin(value: string): string | undefined {
   try {
-    const powershell = join(process.env.SystemRoot!, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-    const { stdout } = await promisify(execFile)(powershell,
-      ["-NoProfile", "-NonInteractive", "-Command", recognizeOnce],
-      { windowsHide: true, timeout: 15000, encoding: "utf8" });
-    return stdout.trim() ? "识别结果：" + stdout.trim() : "没有听清，请重试。";
+    const url = new URL(value);
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password
+      || url.pathname !== "/" || url.search || url.hash) return;
+    return url.origin;
   } catch {
-    return "识别失败，请检查简体中文语音包、麦克风权限和 Windows PowerShell。";
-  } finally {
-    recognizing = false;
+    return;
   }
+}
+
+async function request<T>(
+  origin: string, operation: "识别" | "合成", path: string, body: FormData | string,
+  parse: (response: Response) => Promise<SpeechResult<T>>
+): Promise<SpeechResult<T>> {
+  const signal = AbortSignal.timeout(30000);
+  let response: Response | undefined;
+  try {
+    response = await fetch(origin + "/v1/audio/" + path, {
+      method: "POST", body, signal, redirect: "error",
+      headers: typeof body === "string" ? { "Content-Type": "application/json" } : undefined
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      return { error: `K1 语音${operation}失败（HTTP ${response.status}）。` };
+    }
+    return await parse(response);
+  } catch {
+    if (signal.aborted) return { error: `K1 语音${operation}超时，请稍后重试。` };
+    if (!response) return { error: "无法连接 K1 语音服务，请检查地址、局域网和服务状态。" };
+    return { error: `K1 语音${operation}失败，无法读取服务返回的数据。` };
+  }
+}
+
+export function recognize(origin: string, recording: ArrayBuffer) {
+  const form = new FormData();
+  form.set("model", "sensevoice-int8");
+  form.set("file", new Blob([recording], { type: "audio/webm;codecs=opus" }), "speech.webm");
+  return request<string>(origin, "识别", "transcriptions", form, async response => {
+    const data = await response.json();
+    if (typeof data?.text !== "string" || !data.text.trim()) {
+      return { error: "K1 语音识别失败，未识别到文字，请再说一次。" };
+    }
+    return { value: data.text.trim() };
+  });
+}
+
+export function synthesize(origin: string) {
+  const time = new Date().toLocaleTimeString("zh-CN", { hour: "numeric", minute: "numeric" });
+  const body = JSON.stringify({
+    model: "fish-s3-pro", voice: "筠有归", input: "你好，我在这里。现在是" + time,
+    response_format: "wav"
+  });
+  return request<ArrayBuffer>(origin, "合成", "speech", body, async response => {
+    const audio = await response.arrayBuffer();
+    if (!audio.byteLength || response.headers.get("content-type")?.includes("json")) {
+      return { error: "K1 语音合成失败，未收到音频。" };
+    }
+    return { value: audio };
+  });
 }
