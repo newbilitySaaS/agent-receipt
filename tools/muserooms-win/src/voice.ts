@@ -45,11 +45,71 @@ class WakeListener {
   private context?: AudioContext;
   private timer?: number;
   private reference?: Phrase;
+  private threshold = .18;
+  private enabled = false;
+  private saving = false;
   private frames: Phrase = [];
   private quiet = 0;
   private generation = 0;
 
   constructor(private status: (text: string) => void, private wake: () => void) {}
+
+  get enrolled() {
+    return !!this.reference;
+  }
+
+  get autoListen() {
+    return this.enabled;
+  }
+
+  get pending() {
+    return this.saving;
+  }
+
+  async restore() {
+    try {
+      const profile = await window.kiosk.loadWake();
+      if (!profile) return;
+      this.reference = profile.frames.map(frame => Float32Array.from(frame));
+      this.threshold = profile.threshold;
+      this.enabled = profile.enabled;
+      if (this.enabled && !document.hidden) await this.start();
+      else this.status("已加载唤醒词，监听已暂停。");
+    } catch {
+      this.status("无法读取唤醒词，请重新录制。");
+    }
+  }
+
+  private async persist(enabled: boolean, reference: Phrase | null = this.reference ?? null) {
+    this.saving = true;
+    this.status("正在保存唤醒设置…");
+    try {
+      await window.kiosk.saveWake(reference ? {
+        version: 1, frames: reference.map(frame => Array.from(frame)),
+        threshold: this.threshold, enabled
+      } : null);
+      this.reference = reference ?? undefined;
+      this.enabled = enabled;
+      this.saving = false;
+      return true;
+    } catch {
+      this.pause();
+      this.saving = false;
+      this.status("唤醒设置保存失败，请检查磁盘权限后重试。");
+      return false;
+    }
+  }
+
+  async forget() {
+    this.pause();
+    if (await this.persist(false, null)) this.status("唤醒词已删除，请重新录制。");
+  }
+
+  private micError(reason: string) {
+    this.pause();
+    window.kiosk.wakeEvent("mic error", reason);
+    this.status("无法使用麦克风，请检查设备和权限。");
+  }
 
   async start() {
     const generation = ++this.generation;
@@ -62,7 +122,9 @@ class WakeListener {
         return;
       }
       this.stream = stream;
-      stream.getAudioTracks()[0].onended = () => this.stop("麦克风已断开。");
+      stream.getAudioTracks()[0].onended = () => {
+        if (generation === this.generation) this.micError("track ended");
+      };
       const context = this.context = new AudioContext({ sampleRate: 16000 });
       const analyser = context.createAnalyser();
       analyser.fftSize = 512;
@@ -72,6 +134,9 @@ class WakeListener {
       if (generation !== this.generation) return;
       const samples = new Float32Array(analyser.fftSize);
       const bins = new Float32Array(analyser.frequencyBinCount);
+      if (this.reference && !this.enabled && !await this.persist(true)) return;
+      if (generation !== this.generation) return;
+      if (this.reference) window.kiosk.wakeEvent("wake listening");
       this.status(this.reference ? "正在监听。" : "请说唤醒词，时长约 1 至 2 秒。");
       this.timer = window.setInterval(() => {
         analyser.getFloatTimeDomainData(samples);
@@ -83,15 +148,15 @@ class WakeListener {
           analyser.getFloatFrequencyData(bins);
           if (this.frames.length < 81) this.frames.push(spectrum(bins));
         } else if (this.frames.length && ++this.quiet >= 12) {
-          this.finishPhrase();
+          void this.finishPhrase();
         }
       }, 32);
-    } catch {
-      if (generation === this.generation) this.stop("无法使用麦克风，请检查设备和权限。");
+    } catch (error) {
+      if (generation === this.generation) this.micError(error instanceof Error ? error.name : "unknown");
     }
   }
 
-  private finishPhrase() {
+  private async finishPhrase() {
     const phrase = this.frames;
     this.frames = [];
     if (phrase.length < 10 || phrase.length > 80) {
@@ -99,9 +164,13 @@ class WakeListener {
       return;
     }
     if (!this.reference) {
-      this.reference = phrase;
-      this.status("录制成功。请返回待机界面后重复唤醒词。");
-    } else if (phraseDistance(this.reference, phrase) < .18) {
+      if (this.saving) return;
+      const generation = this.generation;
+      if (!await this.persist(true, phrase)) return;
+      if (generation !== this.generation) return;
+      window.kiosk.wakeEvent("wake listening");
+      this.status("录制成功，已自动保存。返回待机后重复唤醒词，重启后自动监听。");
+    } else if (phraseDistance(this.reference, phrase) < this.threshold) {
       this.wake();
     }
   }
@@ -117,10 +186,10 @@ class WakeListener {
     this.quiet = 0;
   }
 
-  stop(message = "监听已停止，唤醒词已清除。") {
+  async stop() {
     this.pause();
-    this.reference = undefined;
-    this.status(message);
+    if (this.reference && !await this.persist(false)) return;
+    this.status(this.reference ? "已停止监听，保留唤醒词。点击恢复监听可重新启用开机监听。" : "已取消录制。");
   }
 
   get active() {

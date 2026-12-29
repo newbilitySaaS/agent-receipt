@@ -84,9 +84,10 @@
         </details>
         <p>唤醒词仅在本机监听。修改后请先保存。</p>
         <button type="button" id="call">立即呼叫</button>
-        <p id="voiceStatus" role="status">点击录制，说一次“你好小木”，停顿后再说一次即可唤醒。</p>
+        <p id="voiceStatus" role="status">点击录制，说一次“你好小木”（1 至 2 秒），然后停顿。录制成功后自动保存本机声音特征并开启重启监听。</p>
         <div class="row">
           <button type="button" id="listen">录制唤醒词</button>
+          <button type="button" id="forget" hidden>删除唤醒词</button>
           <button type="button" id="recognize">识别一句话</button>
           <button type="button" id="speak">测试朗读</button>
         </div>

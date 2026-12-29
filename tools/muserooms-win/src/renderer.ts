@@ -57,7 +57,9 @@ function display(data: Standby) {
 }
 
 element("hide").onclick = () => {
-  listener.stop();
+  listener.pause();
+  updateControls();
+  indicator.textContent = "";
   dialog.close();
   kiosk.hide();
 };
@@ -108,10 +110,18 @@ document.querySelector("form")!.onsubmit = async event => {
   }
 };
 
-kiosk.load().then(display).catch(() => {
+kiosk.load().then(async data => {
+  display(data);
+  await listener.restore();
+  ready = true;
+  updateControls();
+}).catch(() => {
   element("warning").textContent = "无法加载，请重启 MuseRooms。";
 });
 
+let ready = false;
+let changingWake = false;
+const forget = element("forget") as HTMLButtonElement;
 const hide = element("hide") as HTMLButtonElement;
 const listen = element("listen") as HTMLButtonElement;
 const recognize = element("recognize") as HTMLButtonElement;
@@ -120,31 +130,53 @@ const voiceStatus = element("voiceStatus");
 const indicator = element("listening");
 let wakeTimeout: number | undefined;
 
+function updateControls() {
+  const locked = !ready || changingWake || listener.pending;
+  call.disabled = hide.disabled = listen.disabled = forget.disabled = locked;
+  recognize.disabled = speak.disabled = locked || listener.active;
+  forget.hidden = !listener.enrolled;
+  if (listener.active) listen.textContent = listener.enrolled ? "停止监听" : "取消录制";
+  else listen.textContent = listener.enrolled ? "恢复监听" : "录制唤醒词";
+}
+
 const listener = new WakeListener(message => {
   window.clearTimeout(wakeTimeout);
   voiceStatus.textContent = message;
-  listen.textContent = listener.active ? "停止监听" : "录制唤醒词";
   indicator.textContent = listener.active ? "麦克风已开启" : "";
-  recognize.disabled = speak.disabled = listener.active;
+  updateControls();
 }, () => {
-  if (!save.disabled && !dialog.open && !document.hidden) void runVoice("call");
-});
-
-listen.onclick = async () => {
-  if (listener.active) {
-    listener.stop();
-    return;
+  if (!save.disabled && !changingWake && !dialog.open && !document.hidden) {
+    kiosk.wakeEvent("wake detected");
+    void runVoice("call");
   }
-  call.disabled = hide.disabled = listen.disabled = recognize.disabled = speak.disabled = true;
-  voiceStatus.textContent = "正在打开麦克风…";
-  await listener.start();
-  call.disabled = hide.disabled = listen.disabled = false;
-};
+});
+updateControls();
+
+async function changeWake(action: "start" | "stop" | "forget") {
+  changingWake = true;
+  updateControls();
+  try {
+    if (action === "start") voiceStatus.textContent = "正在打开麦克风…";
+    await listener[action]();
+  } finally {
+    changingWake = false;
+    updateControls();
+  }
+}
+
+listen.onclick = () => changeWake(listener.active ? "stop" : "start");
+forget.onclick = () => changeWake("forget");
+
+document.addEventListener("visibilitychange", () => {
+  if (ready && !document.hidden && !save.disabled && !changingWake && listener.autoListen && !listener.active) {
+    void changeWake("start");
+  }
+});
 
 function busy(message: string) {
   voiceStatus.textContent = indicator.textContent = message;
   mode.disabled = call.disabled = save.disabled = hide.disabled = true;
-  listen.disabled = recognize.disabled = speak.disabled = true;
+  forget.disabled = listen.disabled = recognize.disabled = speak.disabled = true;
   for (const name of fields) input(name).disabled = true;
 }
 
@@ -255,8 +287,8 @@ async function runVoice(action: Action) {
   }
   if (action === "call" && current.mode === "muse" && dialog.open) dialog.close();
   if (resume) await listener.start();
-  mode.disabled = call.disabled = save.disabled = hide.disabled = listen.disabled = false;
-  recognize.disabled = speak.disabled = listener.active;
+  mode.disabled = save.disabled = false;
+  updateControls();
   for (const name of fields) input(name).disabled = false;
   if (resume && !listener.active) message += " 监听恢复失败，请重新打开麦克风。";
   voiceStatus.textContent = message;

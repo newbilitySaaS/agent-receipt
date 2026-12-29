@@ -1,3 +1,12 @@
+interface WakeProfile {
+  version: 1;
+  frames: number[][];
+  threshold: number;
+  enabled: boolean;
+}
+
+type WakeEvent = "wake detected" | "mic error" | "wake listening";
+
 interface Preferences {
   room: string;
   widgets: string;
@@ -21,6 +30,9 @@ interface Standby {
 
 interface Window {
   kiosk: {
+    loadWake(): Promise<WakeProfile | undefined>;
+    saveWake(profile: WakeProfile | null): Promise<void>;
+    wakeEvent(event: WakeEvent, reason?: string): void;
     load(): Promise<Standby>;
     choose(kind: "room" | "widgets"): Promise<string | undefined>;
     save(preferences: Preferences): Promise<Standby | string>;

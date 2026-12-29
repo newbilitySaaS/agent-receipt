@@ -1,6 +1,9 @@
 import { contextBridge, ipcRenderer } from "electron";
 
 const kiosk: Window["kiosk"] = {
+  loadWake: () => ipcRenderer.invoke("load-wake"),
+  saveWake: profile => ipcRenderer.invoke("save-wake", profile),
+  wakeEvent: (event, reason) => ipcRenderer.send("wake-event", event, reason),
   load: () => ipcRenderer.invoke("load"),
   choose: kind => ipcRenderer.invoke("choose", kind),
   save: preferences => ipcRenderer.invoke("save", preferences),

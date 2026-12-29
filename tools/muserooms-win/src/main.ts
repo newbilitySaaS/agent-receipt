@@ -6,6 +6,7 @@ import { createWatchdogTimer } from "watchdog-timer";
 import { openLog } from "./logging";
 import { answer, defaultService, recognize, endpoint, synthesize } from "./speech";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, powerSaveBlocker, screen, shell, Tray } from "electron";
+import { renameSync, rmSync, writeFileSync } from "node:fs";
 import { readFile, rename, stat, writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 
@@ -123,6 +124,52 @@ const supervised = process.env.MUSEROOMS_SUPERVISED === "1" && process.connected
 const logDirectory = (supervised && process.env.MUSEROOMS_LOG_DIRECTORY)
   || join(app.getPath("userData"), "logs");
 const log = openLog(logDirectory, "main");
+const wakePath = join(app.getPath("userData"), "wake.json");
+
+// Version 1 uses up to 80 normalized 16-band frames at 16 kHz.
+function validWake(profile: WakeProfile) {
+  return profile?.version === 1 && typeof profile.enabled === "boolean"
+    && Number.isFinite(profile.threshold) && profile.threshold >= .05 && profile.threshold <= .4
+    && Array.isArray(profile.frames) && profile.frames.length >= 10 && profile.frames.length <= 80
+    && profile.frames.every(frame => Array.isArray(frame) && frame.length === 16
+      && frame.every(value => Number.isFinite(value) && Math.abs(value) <= 1));
+}
+
+ipcMain.handle("load-wake", async () => {
+  try {
+    const profile = JSON.parse(await readFile(wakePath, "utf8"));
+    if (!validWake(profile)) throw new Error("invalid template");
+    log.info("wake template loaded", { enabled: profile.enabled, threshold: profile.threshold });
+    return profile;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      log.info("wake template missing");
+      return;
+    }
+    log.warn("wake template unreadable");
+    throw new Error("Cannot load wake template");
+  }
+});
+
+ipcMain.handle("save-wake", (_, profile: WakeProfile | null) => {
+  if (profile === null) {
+    rmSync(wakePath, { force: true });
+    log.info("wake template deleted");
+    return;
+  }
+  if (!validWake(profile)) throw new Error("Invalid wake template");
+  // Serialize the small, infrequent writes and atomically replace the last good enrollment.
+  const temporary = wakePath + ".tmp";
+  writeFileSync(temporary, JSON.stringify(profile), { mode: 0o600 });
+  renameSync(temporary, wakePath);
+  log.info("wake template saved", { enabled: profile.enabled, threshold: profile.threshold });
+});
+
+ipcMain.on("wake-event", (_, event: WakeEvent, reason?: string) => {
+  if (event === "mic error") log.warn(event, reason?.slice(0, 64));
+  if (event === "wake detected" || event === "wake listening") log.info(event);
+});
+
 let exitReason: string | undefined;
 let mainWindow: BrowserWindow | undefined;
 let tray: Tray;
