@@ -11,6 +11,7 @@ fs.mkdirSync(path.join(root, "out"), { recursive: true });
 const profile = fs.mkdtempSync(path.join(root, "out", "test-profile-"));
 app.setPath("userData", profile);
 app.setAppPath(root);
+process.env.MUSEROOMS_LIFECYCLE_TEST = "1";
 fs.writeFileSync(path.join(profile, "settings.json"), JSON.stringify({
   minutes: 1, room: "", widgets: ""
 }));

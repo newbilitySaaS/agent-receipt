@@ -1,13 +1,20 @@
 import { ChildProcess } from "node:child_process";
+import { isAbsolute } from "node:path";
 import respawn = require("respawn");
 import { createWatchdogTimer } from "watchdog-timer";
 import { openLog } from "./logging";
 
 // Run under Electron's Node runtime, outside the kiosk's process and event loop.
-const log = openLog(process.argv[2], "watchdog");
+const [, , logDirectory, appPath] = process.argv;
+const log = openLog(logDirectory, "watchdog");
+if (!appPath || !isAbsolute(appPath)) {
+  log.error("Missing absolute kiosk app path", appPath);
+  process.exit(1);
+}
+log.info("supervisor starting", { executable: process.execPath, appPath });
 delete process.env.ELECTRON_RUN_AS_NODE;
 process.env.MUSEROOMS_SUPERVISED = "1";
-const monitor = respawn([process.execPath], {
+const monitor = respawn([process.execPath, appPath], {
   stdio: ["ignore", "ignore", "ignore", "ipc"],
   sleep: [2000, 5000, 15000],
   maxRestarts: 5
@@ -27,8 +34,15 @@ monitor.on("spawn", (child: ChildProcess) => {
       }
     }
   });
+  let received = 0;
   child.on("message", message => {
-    if (message === "alive") heartbeat.reset();
+    if (message === "alive") {
+      heartbeat.reset();
+      received++;
+      if (received === 1 || received % 12 === 0) {
+        log.info("heartbeat received", { pid: child.pid, received });
+      }
+    }
     if (typeof message === "string" && message.startsWith("stop:")) {
       stopReason = message;
       log.info("stopping with kiosk", message);

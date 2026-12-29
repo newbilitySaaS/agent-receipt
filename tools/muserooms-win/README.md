@@ -64,15 +64,23 @@ Based on [MuseRooms Android](https://github.com/muserooms/android), MIT, © 2026
 
 ## Windows installer and tray
 
-Install NSIS 3.x and add its folder to PATH. Run `npm run installer:win` to create `out\MuseRooms-Setup-0.3.0-x64.exe`. Close any running copy before installing or uninstalling. Run the installer as the current user and open **MuseRooms** from Start. The default location is `%LOCALAPPDATA%\Programs\MuseRooms`.
+Install NSIS 3.x and add its folder to PATH. Run `npm run installer:win` to create `out\MuseRooms-Setup-0.3.1-x64.exe`. Close any running copy before installing or uninstalling. Run the installer as the current user and open **MuseRooms** from Start. The default location is `%LOCALAPPDATA%\Programs\MuseRooms`.
 
 Choose **显示设置 → 隐藏到托盘** to return to the desktop and allow normal display sleep. Click the red panda in the notification area to restore fullscreen. Right-click it to toggle **登录时启动** (packaged Windows app only) or quit. Sign-in launch is off by default. Remove the installed app from Windows Settings → Apps. Preferences are retained.
 
+## 0.3.1 守护启动
+
+- 先退出旧版和手动直启的实例。安装版从开始菜单打开，源码版运行上面的 `npm start`（编译后也可用 `npx electron .`）。两者都自动启用守护。命令返回只代表启动器完成交接。
+- Windows 使用当前登录用户的交互式计划任务 `MuseRooms-<SID>` 或 `MuseRooms-Source-<SID>`，允许电池供电，无执行时限。请用同一个已登录桌面的用户启动。托盘“登录时启动”仍为可选项，登录后启动器也会把守护进程交给计划任务。任务按需运行，无额外登录触发器。卸载时移除安装版任务。源码测试结束后可在任务计划程序中删除对应 Source 任务。
+- 在 `main.log` 中，启动器显示 `supervised: false`，交接后应出现另一个 PID 和 `supervised: true`。在 `watchdog.log` 中检查 `appPath`，源码应指向含 package.json 的目录，安装版应指向 resources\app.asar。守护进程每次启动子进程都传入此绝对路径。
+- 观察至少 3 分钟。日志应在首次收到心跳时记录 `heartbeat received`，之后每 12 次记录一次（约 60 秒）。同一 PID 的 received 应从 1 增至 12、24、36。期间不应出现 `main missed heartbeat`、`restart scheduled` 或 PID 更换。异常重启后新 PID 从 1 开始。
+- 远程执行测试时，等启动命令返回后结束远程任务，再按上述方法核对计划任务及心跳。直接运行 supervisor 脚本会跳过计划任务交接。
+
 ## Surface 验收与排查
 
-1. 退出旧版，安装 0.3.0，从开始菜单启动。在设置中把变暗时间改为 1 分钟，保存后让设备保持唤醒，静置 15–30 分钟。屏幕应变暗，触摸中央后时钟应显示当前时间。
+1. 退出旧版，安装 0.3.1，从开始菜单启动。在设置中把变暗时间改为 1 分钟，保存后让设备保持唤醒，静置 15–30 分钟。屏幕应变暗，触摸中央后时钟应显示当前时间。
 2. 试用 Alt+F4、切换窗口、隐藏到托盘并恢复、锁屏解锁、睡眠唤醒和旋转。检查每次返回后的时钟与卡片。托盘右键 **打开日志文件夹** 可查看 `%APPDATA%\muserooms-win\logs`。在 `main.log` 中确认 `idle dim` 前后主进程 PID 相同，期间没有新的 `startup` 或 `renderer ready`。启动时出现一次 `launcher handoff` 属于正常交接。
 3. 从 `watchdog.log` 最后一条 `watching kiosk` 行末读取主进程 PID。任务管理器 → 详细信息，核对该 PID 对应 MuseRooms.exe，单独结束它。保留方括号内 pid 所指的守护进程。几秒后应自动回到全屏，日志出现 `unexpected`、`restart scheduled` 和新的 `watching kiosk`。用 `main.log` 最后一条 `renderer ready` 行末的 PID 重复测试，应看到 `render-process-gone` 和新的 `renderer ready`，主进程 PID 保持不变。
 4. 用 Esc、右下角确认或托盘 **退出** 主动退出，等待 30 秒，确认没有重启。若仍有异常，保存两份日志和发生时间。每个日志由 electron-log 在约 2 MiB 时轮转。
 
-Run `npm run test:kiosk` in a graphical session for the isolated lifecycle regression test. It exercises close and quit interception, simulated power events, dimming, renderer crash recovery, window recreation and log output. Use the packaged app to exercise the external supervisor.
+Run `npm run test:kiosk` in a graphical session for the isolated lifecycle regression test. It exercises close and quit interception, simulated power events, dimming, renderer crash recovery, window recreation and log output. Use a normal source or installed launch to exercise the external supervisor. The isolated regression test bypasses it to operate on its own Electron process.

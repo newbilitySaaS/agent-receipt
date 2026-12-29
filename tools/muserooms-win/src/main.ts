@@ -1,3 +1,5 @@
+import { runWindowsTask } from "./windows-task";
+import { once } from "node:events";
 import { spawn } from "node:child_process";
 import { createWatchdogTimer } from "watchdog-timer";
 import { openLog } from "./logging";
@@ -88,7 +90,7 @@ ipcMain.handle("recognize", recognize);
 
 const logDirectory = join(app.getPath("userData"), "logs");
 const log = openLog(logDirectory, "main");
-const supervised = process.env.MUSEROOMS_SUPERVISED === "1";
+const supervised = process.env.MUSEROOMS_SUPERVISED === "1" && process.connected === true;
 let exitReason: string | undefined;
 let mainWindow: BrowserWindow | undefined;
 let tray: Tray;
@@ -296,22 +298,30 @@ log.info("startup", app.getVersion(), { supervised, packaged: app.isPackaged });
 app.on("quit", (_, code) => log.info("quit", { code, exitReason }));
 process.on("exit", code => log.info("process exit", code, exitReason || "unexpected"));
 if (process.platform === "win32") app.setAppUserModelId("MuseRooms");
-if (app.isPackaged && !supervised) {
-  // Hand off the first launch (including Windows sign-in) before creating any UI.
-  const supervisor = spawn(process.execPath, [join(__dirname, "supervisor.js"), logDirectory], {
+async function launchSupervisor() {
+  const args = [join(__dirname, "supervisor.js"), logDirectory, app.getAppPath()];
+  if (process.platform === "win32") return runWindowsTask(args, app.isPackaged);
+
+  const supervisor = spawn(process.execPath, args, {
     env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
     detached: true, windowsHide: true, stdio: "ignore"
   });
-  supervisor.once("error", error => {
-    log.error("supervisor launch failed, starting kiosk directly", error);
-    startKiosk();
-  });
-  supervisor.once("spawn", () => {
-    supervisor.unref();
-    exitReason = "launcher handoff";
-    log.info(exitReason, supervisor.pid);
-    app.exit(0);
-  });
-} else {
+  await once(supervisor, "spawn");
+  supervisor.unref();
+  return supervisor.pid;
+}
+
+const lifecycleTest = !app.isPackaged && process.env.MUSEROOMS_LIFECYCLE_TEST === "1";
+if (supervised || lifecycleTest) {
   startKiosk();
+} else {
+  void launchSupervisor().then(owner => {
+    exitReason = "launcher handoff";
+    log.info(exitReason, owner);
+    app.exit(0);
+  }).catch(error => {
+    log.error("supervisor launch failed", error);
+    dialog.showErrorBox("MuseRooms", "无法启动守护进程，请检查任务计划程序和日志。\n" + logDirectory);
+    app.exit(1);
+  });
 }
