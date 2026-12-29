@@ -10,7 +10,7 @@ Sources — [Android README](https://github.com/muserooms/android#readme), [room
 | ui | index.html and src/renderer.ts render standby, local time, cards and settings. Native file dialogs run in the main process. |
 | screen | style.css uses viewport dimensions, orientation queries and scalable cards. Chromium handles Windows display scaling. |
 | kiosk | BrowserWindow kiosk and fullscreen flags remove chrome. Electron requests display wakefulness. Renderer input resets a dim timer. Android device-owner restrictions would require separate Windows administration. |
-| audio | Web Audio captures 16 kHz audio for local template matching. For explicit tests, MediaRecorder captures WebM/Opus. The main process calls K1 SenseVoice and Fish through OpenAI-compatible endpoints. Web Audio plays the response. Music remains a placeholder. |
+| audio | Web Audio captures 16 kHz audio for local template matching. The default route hands the microphone to the installed Muse desktop client using Windows UI Automation and a global shortcut fallback. Native avatar fullscreen and hangup detection depend on accessible controls. In custom mode, MediaRecorder captures WebM/Opus and the main process calls configurable recognition, chat completions and synthesis endpoints. Web Audio plays the response. Music remains a placeholder. |
 
 ## Remaining work
 

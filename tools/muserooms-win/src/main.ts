@@ -1,15 +1,32 @@
+import { callMuse, returnFromMuse } from "./muse";
 import { runWindowsTask } from "./windows-task";
 import { once } from "node:events";
 import { spawn } from "node:child_process";
 import { createWatchdogTimer } from "watchdog-timer";
 import { openLog } from "./logging";
-import { defaultService, recognize, serviceOrigin, synthesize } from "./speech";
+import { answer, defaultService, recognize, endpoint, synthesize } from "./speech";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, powerSaveBlocker, screen, shell, Tray } from "electron";
 import { readFile, rename, stat, writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 
-const defaults: Preferences = { room: "", widgets: "", minutes: 5, service: defaultService };
-let service = defaultService;
+function voiceDefaults(origin = defaultService): Preferences {
+  return {
+    room: "", widgets: "", minutes: 5, mode: "muse",
+    asr: origin + "/v1/audio/transcriptions", tts: origin + "/v1/audio/speech",
+    chat: "", model: ""
+  };
+}
+let active = voiceDefaults();
+
+function validateVoice(prefs: Preferences) {
+  if (!["muse", "custom"].includes(prefs.mode) || typeof prefs.model !== "string" || typeof prefs.chat !== "string") return "请选择呼叫模式。";
+  if (!endpoint(prefs.asr) || !endpoint(prefs.tts) || (prefs.chat && !endpoint(prefs.chat))) {
+    return "请填写完整 HTTP 或 HTTPS 接口地址，不含账号、查询参数或片段。";
+  }
+  if (prefs.mode === "custom" && (!prefs.chat || !prefs.model?.trim())) {
+    return "请填写模型接口和模型名称。";
+  }
+}
 const settingsPath = join(app.getPath("userData"), "settings.json");
 
 function valid(value: Preferences) {
@@ -54,30 +71,34 @@ async function load(preferences: Preferences): Promise<Standby> {
 }
 
 ipcMain.handle("load", async () => {
-  let preferences = defaults;
+  let preferences = voiceDefaults();
   try {
     const saved = JSON.parse(await readFile(settingsPath, "utf8"));
     if (valid(saved)) {
-      preferences = { ...saved, service: serviceOrigin(saved.service) ?? defaultService };
+      const origin = endpoint(saved.service);
+      const migrated = { ...voiceDefaults(origin && new URL(origin).origin), ...saved };
+      delete migrated.service;
+      preferences = validateVoice(migrated)
+        ? { ...voiceDefaults(), room: saved.room, widgets: saved.widgets, minutes: saved.minutes }
+        : migrated;
     }
   } catch {
     // First run or unreadable settings. Keep the display usable.
   }
-  service = preferences.service;
+  active = preferences;
   return load(preferences);
 });
 
 ipcMain.handle("save", async (_, preferences: Preferences) => {
   if (!valid(preferences)) return "请输入 0 到 1440 之间的整数。";
-  const origin = serviceOrigin(preferences.service);
-  if (!origin) return "请输入 K1 服务地址，例如 " + defaultService;
-  preferences.service = origin;
+  const error = validateVoice(preferences);
+  if (error) return error;
   const standby = await load(preferences);
   if (standby.warning) return standby.warning;
   const temporary = settingsPath + ".tmp";
   await writeFile(temporary, JSON.stringify(preferences));
   await rename(temporary, settingsPath);
-  service = origin;
+  active = preferences;
   return standby;
 });
 
@@ -94,8 +115,9 @@ ipcMain.handle("choose", async (event, kind: string) => {
   return result.filePaths[0];
 });
 
-ipcMain.handle("recognize", (_, recording: ArrayBuffer) => recognize(service, recording));
-ipcMain.handle("synthesize", () => synthesize(service));
+ipcMain.handle("recognize", (_, recording: ArrayBuffer) => recognize(active.asr, recording));
+ipcMain.handle("answer", (_, text: string) => answer(active, text));
+ipcMain.handle("synthesize", (_, text?: string) => synthesize(active.tts, text));
 
 const supervised = process.env.MUSEROOMS_SUPERVISED === "1" && process.connected === true;
 const logDirectory = (supervised && process.env.MUSEROOMS_LOG_DIRECTORY)
@@ -113,6 +135,7 @@ function notifySupervisor(message: string) {
 function quit(reason: string) {
   if (exitReason) return;
   exitReason = reason;
+  returnFromMuse();
   log.info("quit requested", reason);
   if (supervised && process.connected && process.send) {
     // Flush the intent through the pipe before tearing down the event loop.
@@ -125,7 +148,17 @@ function quit(reason: string) {
   }
 }
 
+ipcMain.handle("call-muse", async () => {
+  if (!mainWindow || exitReason || !mainWindow.isVisible()) return "窗口不可用。";
+  try {
+    return await callMuse(mainWindow, status => log.info(status));
+  } finally {
+    if (!exitReason && !hiddenToTray) show();
+  }
+});
+
 function show() {
+  returnFromMuse();
   if (!mainWindow || mainWindow.isDestroyed()) return;
   hiddenToTray = false;
   if (mainWindow.isMinimized()) mainWindow.restore();

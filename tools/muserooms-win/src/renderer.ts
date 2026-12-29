@@ -4,7 +4,17 @@ const dialog = document.querySelector("dialog")!;
 const imagePath = element("imagePath") as HTMLInputElement;
 const jsonPath = element("jsonPath") as HTMLInputElement;
 const minutes = element("minutes") as HTMLInputElement;
-const service = element("service") as HTMLInputElement;
+const mode = element("mode") as HTMLSelectElement;
+const fields = ["asr", "tts", "chat", "model"] as const;
+const input = (id: typeof fields[number]) => element(id) as HTMLInputElement;
+const call = element("call") as HTMLButtonElement;
+
+function showMode() {
+  element("custom").hidden = mode.value !== "custom";
+  element("museHint").hidden = mode.value !== "muse";
+  (element("audioSettings") as HTMLDetailsElement).open = mode.value === "custom";
+}
+mode.onchange = showMode;
 const save = element("save") as HTMLButtonElement;
 let current: Preferences;
 let timer: number | undefined;
@@ -56,7 +66,9 @@ element("settings").onclick = () => {
   imagePath.value = current.room;
   jsonPath.value = current.widgets;
   minutes.value = String(current.minutes);
-  service.value = current.service;
+  mode.value = current.mode;
+  for (const name of fields) input(name).value = current[name];
+  showMode();
   element("error").textContent = "";
   dialog.showModal();
 };
@@ -79,7 +91,9 @@ document.querySelector("form")!.onsubmit = async event => {
   try {
     const result = await kiosk.save({
       room: imagePath.value, widgets: jsonPath.value, minutes: minutes.valueAsNumber,
-      service: service.value.trim()
+      mode: mode.value === "custom" ? "custom" : "muse",
+      asr: input("asr").value.trim(), tts: input("tts").value.trim(),
+      chat: input("chat").value.trim(), model: input("model").value.trim()
     });
     if (typeof result === "string") {
       element("error").textContent = result;
@@ -113,12 +127,7 @@ const listener = new WakeListener(message => {
   indicator.textContent = listener.active ? "麦克风已开启" : "";
   recognize.disabled = speak.disabled = listener.active;
 }, () => {
-  restartTimer();
-  voiceStatus.textContent = indicator.textContent = "已唤醒，正在监听";
-  window.clearTimeout(wakeTimeout);
-  wakeTimeout = window.setTimeout(() => {
-    if (listener.active) indicator.textContent = "麦克风已开启";
-  }, 3500);
+  if (!save.disabled && !dialog.open && !document.hidden) void runVoice("call");
 });
 
 listen.onclick = async () => {
@@ -126,29 +135,17 @@ listen.onclick = async () => {
     listener.stop();
     return;
   }
-  hide.disabled = listen.disabled = recognize.disabled = speak.disabled = true;
+  call.disabled = hide.disabled = listen.disabled = recognize.disabled = speak.disabled = true;
   voiceStatus.textContent = "正在打开麦克风…";
   await listener.start();
-  hide.disabled = listen.disabled = false;
+  call.disabled = hide.disabled = listen.disabled = false;
 };
 
 function busy(message: string) {
   voiceStatus.textContent = indicator.textContent = message;
-  service.disabled = save.disabled = hide.disabled = true;
+  mode.disabled = call.disabled = save.disabled = hide.disabled = true;
   listen.disabled = recognize.disabled = speak.disabled = true;
-}
-
-function done(message: string) {
-  voiceStatus.textContent = message;
-  indicator.textContent = "";
-  service.disabled = save.disabled = hide.disabled = false;
-  listen.disabled = recognize.disabled = speak.disabled = false;
-}
-
-function serviceSaved() {
-  if (service.value.trim() === current.service) return true;
-  voiceStatus.textContent = "请先保存新的 K1 地址，再打开设置测试。";
-  return false;
+  for (const name of fields) input(name).disabled = true;
 }
 
 let recorder: MediaRecorder | undefined;
@@ -156,12 +153,13 @@ let playback: AudioBufferSourceNode | undefined;
 let cancelled = false;
 
 dialog.addEventListener("close", () => {
+  if (dialog.open) return;
   cancelled = true;
   recorder?.stop();
   playback?.stop();
 });
 
-async function recordSentence() {
+async function recordSentence(test: boolean) {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } });
   let timer: number | undefined;
   try {
@@ -175,8 +173,10 @@ async function recordSentence() {
       mic.onstop = () => resolve(new Blob(chunks));
       mic.start();
       busy("请说一句话，最多录制 6 秒。");
-      recognize.textContent = "停止并识别";
-      recognize.disabled = false;
+      if (test) {
+        recognize.textContent = "停止并识别";
+        recognize.disabled = false;
+      }
       timer = window.setTimeout(() => mic.stop(), 6000);
     });
   } finally {
@@ -187,40 +187,17 @@ async function recordSentence() {
   }
 }
 
-recognize.onclick = async () => {
-  if (recorder) {
-    recorder.stop();
-    return;
-  }
-  if (!serviceSaved()) return;
-  cancelled = false;
-  busy("正在打开麦克风…");
+async function playReply(text?: string) {
+  busy("正在合成语音…");
+  const result = await kiosk.synthesize(text);
+  if ("error" in result) return result.error;
+  if (cancelled) return "朗读已取消。";
+  const context = new AudioContext();
   try {
-    const recording = await recordSentence();
-    if (cancelled || !recording) return done("录音已取消。");
-    if (!recording.size) return done("未录到声音，请检查麦克风。");
-    busy("K1 正在识别…");
-    const result = await kiosk.recognize(await recording.arrayBuffer());
-    done("error" in result ? result.error : result.value);
-  } catch {
-    done("录音或提交失败，请检查麦克风和录音权限。");
-  }
-};
-
-speak.onclick = async () => {
-  if (!serviceSaved()) return;
-  cancelled = false;
-  busy("K1 正在合成语音…");
-  let context: AudioContext | undefined;
-  try {
-    context = new AudioContext();
     await context.resume();
-    const result = await kiosk.synthesize();
-    if ("error" in result) return done(result.error);
-    if (cancelled) return done("朗读已取消。");
     const source = context.createBufferSource();
     source.buffer = await context.decodeAudioData(result.value);
-    if (cancelled) return done("朗读已取消。");
+    if (cancelled) return "朗读已取消。";
     source.connect(context.destination);
     busy("正在朗读…");
     await new Promise<void>(resolve => {
@@ -228,11 +205,68 @@ speak.onclick = async () => {
       source.start();
       playback = source;
     });
-    done(cancelled ? "朗读已取消。" : "朗读完成。");
+    return cancelled ? "朗读已取消。" : "朗读完成。";
   } catch {
-    done("朗读失败，请检查 K1 返回的音频格式和本机播放设备。");
+    return "朗读失败，请检查音频格式和本机播放设备。";
   } finally {
     playback = undefined;
-    await context?.close();
+    await context.close();
   }
-};
+}
+
+type Action = "call" | "recognize" | "speak";
+
+async function perform(action: Action) {
+  if (action === "call" && current.mode === "muse") return kiosk.callMuse();
+  if (action === "speak") return playReply();
+  busy("正在打开麦克风…");
+  const recording = await recordSentence(action === "recognize");
+  if (cancelled || !recording) return "录音已取消。";
+  if (!recording.size) return "未录到声音，请检查麦克风。";
+  busy("正在识别…");
+  const recognized = await kiosk.recognize(await recording.arrayBuffer());
+  if ("error" in recognized) return recognized.error;
+  if (action === "recognize") return recognized.value;
+  if (cancelled) return "呼叫已取消。";
+  busy("正在等待模型回复…");
+  const reply = await kiosk.answer(recognized.value);
+  if ("error" in reply) return reply.error;
+  if (cancelled) return "呼叫已取消。";
+  return playReply(reply.value);
+}
+
+async function runVoice(action: Action) {
+  if (save.disabled) return;
+  if (dialog.open && (mode.value !== current.mode || fields.some(name => input(name).value.trim() !== current[name]))) {
+    voiceStatus.textContent = "请先保存语音设置，再打开设置测试。";
+    return;
+  }
+  const resume = listener.active;
+  if (resume) listener.pause();
+  restartTimer();
+  window.clearTimeout(wakeTimeout);
+  cancelled = false;
+  busy("正在呼叫…");
+  let message: string;
+  try {
+    message = await perform(action);
+  } catch {
+    message = "语音操作失败，请检查应用、麦克风和设备权限。";
+  }
+  if (action === "call" && current.mode === "muse" && dialog.open) dialog.close();
+  if (resume) await listener.start();
+  mode.disabled = call.disabled = save.disabled = hide.disabled = listen.disabled = false;
+  recognize.disabled = speak.disabled = listener.active;
+  for (const name of fields) input(name).disabled = false;
+  if (resume && !listener.active) message += " 监听恢复失败，请重新打开麦克风。";
+  voiceStatus.textContent = message;
+  indicator.textContent = action === "call" ? message : "";
+  wakeTimeout = window.setTimeout(() => {
+    indicator.textContent = listener.active ? "麦克风已开启" : "";
+  }, 8000);
+  restartTimer();
+}
+
+call.onclick = () => runVoice("call");
+recognize.onclick = () => recorder ? recorder.stop() : runVoice("recognize");
+speak.onclick = () => runVoice("speak");

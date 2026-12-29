@@ -83,7 +83,7 @@ article p { max-height: 4.26em; overflow: auto; }
   padding: .6rem;
   border-radius: .75rem;
 }
-button, input {
+button, input, select {
   font: inherit;
   color: inherit;
   padding: .65em .9em;
@@ -187,5 +187,8 @@ fieldset button { flex: auto; padding: .5em; font-size: .9em; }
 dialog { max-height: 94vh; overflow: auto; }
 button:disabled { opacity: .55; cursor: default; }
 
-#service { width: 100%; }
+fieldset input, select { width: 100%; }
+select { background: #14222b; }
+summary { cursor: pointer; margin: .8rem 0; }
+#call { width: 100%; margin-bottom: .8rem; }
 fieldset p { font-size: .9rem; overflow-wrap: anywhere; }

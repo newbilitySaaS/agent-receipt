@@ -72,7 +72,7 @@ class WakeListener {
       if (generation !== this.generation) return;
       const samples = new Float32Array(analyser.fftSize);
       const bins = new Float32Array(analyser.frequencyBinCount);
-      this.status("请说唤醒词，时长约 1 至 2 秒。");
+      this.status(this.reference ? "正在监听。" : "请说唤醒词，时长约 1 至 2 秒。");
       this.timer = window.setInterval(() => {
         analyser.getFloatTimeDomainData(samples);
         let energy = 0;
@@ -100,13 +100,13 @@ class WakeListener {
     }
     if (!this.reference) {
       this.reference = phrase;
-      this.status("录制成功，正在监听。请重复唤醒词。");
+      this.status("录制成功。请返回待机界面后重复唤醒词。");
     } else if (phraseDistance(this.reference, phrase) < .18) {
       this.wake();
     }
   }
 
-  stop(message = "监听已停止，唤醒词已清除。") {
+  pause() {
     this.generation++;
     window.clearInterval(this.timer);
     this.stream?.getTracks().forEach(track => track.stop());
@@ -114,6 +114,11 @@ class WakeListener {
     this.stream = undefined;
     this.context = undefined;
     this.frames = [];
+    this.quiet = 0;
+  }
+
+  stop(message = "监听已停止，唤醒词已清除。") {
+    this.pause();
     this.reference = undefined;
     this.status(message);
   }

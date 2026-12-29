@@ -20,7 +20,7 @@ npm run package:win
 .\out\MuseRooms-win32-x64\MuseRooms.exe
 ```
 
-Copy the entire `MuseRooms-win32-x64` folder to the tablet. The executable is unsigned. The packaged app includes Electron. Standby and wake detection work offline. Recognition and speech playback use the configured K1 service over the LAN.
+Copy the entire `MuseRooms-win32-x64` folder to the tablet. The executable is unsigned. The packaged app includes Electron. Standby and wake detection work offline. The default call route uses the installed Windows Muse app. Custom calls use the configured network services.
 
 ## Controls and data
 
@@ -47,18 +47,32 @@ The app reads files on launch and on Save. Save again to refresh edited content.
 
 **Settings** — A dark dialog over the room shows both selected paths, Browse and Reset controls, an idle timeout and Cancel and Save buttons.
 
-## 语音测试
+## 语音呼叫
 
-在 Windows 设置中允许桌面应用访问麦克风。点击右上角的设置按钮，找到“语音测试”。首次启动时麦克风关闭。默认 K1 地址为 `http://10.0.0.144:9882`，升级时保留原有房间、卡片和调暗设置。修改地址后请保存并重新打开设置。只填 HTTP 或 HTTPS 服务根地址。
+Windows 设置中允许桌面应用访问麦克风。打开右上角设置，选择呼叫模式并保存。升级后默认“接入 Muse”，旧 K1 地址迁移为两个完整接口。可以先重新打开设置，点击 **立即呼叫** 验证保存的模式。
+
+### 接入 Muse（默认，实验性）
+
+1. 在 Surface 安装并打开 Windows 版 Muse，登录 Ada 所在账号，确认当前助手是 Ada。允许麦克风，手动试拨并挂断。保持 Muse 运行。
+2. 在 Muse 的 Settings → Keyboard shortcuts 中确认 Ctrl+Alt+Shift+空格已绑定到通话，先在其他窗口前台试一次。该默认键来自[第三方 Windows 指南](https://pachipachi-chomolungma.doorblog.jp/archives/16251589.html)，需要按实际版本核实。
+3. 唤醒后 MuseRooms 暂停监听并隐藏。Windows PowerShell 在本次呼叫期间通过 UI Automation 查找 Facebook.Muse 的窗口，必要时通过开始菜单应用 ID 启动。优先调用可见的语音通话按钮，找不到时发送一次通话快捷键。
+4. 检测到挂断按钮后尝试让通话窗口获得焦点、展开头像或全屏，也可回退至最大化。连续五次未检测到挂断按钮后尝试恢复窗口和待机监听。控件名称、可见性、窗口能否调整大小取决于 Muse 版本。Windows 7.19 的实际通话、全屏头像和挂断检测仍需真机验证。
+5. 如未识别到通话，等待约 25 秒后返回。若通话窗口仍存在，请先在 Muse 中确认挂断。也可用 Ctrl+Alt+Home 或托盘“显示 MuseRooms”手动返回，手动返回只切换界面。查看 main.log 中的 Muse UI（voice-button、shortcut、connected、expanded、maximized 或 fixed-size）和 Muse helper closed（2 为找不到应用窗口，3 为已有通话，4 为未识别到通话）。expanded 表示已请求展开，需肉眼确认头像满屏。
+
+### 自定义呼叫模型
+
+填写完整的 HTTP(S) 识别、模型、朗读接口以及模型名称。使用免密 OpenAI 兼容服务，地址只含主机、端口及路径。K1 默认根地址为 `http://10.0.0.144:9882`。模型接口需自行配置，例如自建服务的 `/v1/chat/completions`。每次唤醒独立录制 6 秒，识别文本作为一条 user 消息发送至模型，读取非流式 choices[0].message.content 交给朗读服务。每个请求超时 30 秒。
+
+### 本地唤醒及独立测试
 
 1. 点击 **录制唤醒词**，等提示出现后，在安静处说一次“你好小木”，时长约 1 至 2 秒，然后停顿半秒。第一段有效声音会成为本次监听的样本。
-2. 看到“录制成功”后返回待机画面。用相近的语速重复唤醒词。匹配成功时屏幕恢复亮度并显示“已唤醒”。相似声音可能误触发，环境噪声可能导致漏检。
+2. 看到“录制成功”后返回待机画面。用相近的语速重复唤醒词。匹配成功时恢复亮度并呼叫已保存的模式。设置窗口打开时暂停触发，返回待机后生效。通话结束会重新打开麦克风。相似声音可能误触发，环境噪声可能导致漏检。
 3. 点击 **停止监听** 再测试其他功能。停止监听、隐藏到托盘或退出应用都会清除内存中的声音特征。唤醒词录音只在本机内存中处理。
 4. 点击 **识别一句话**，看到录音提示再说话。6 秒后自动提交，也可以提前点击 **停止并识别**。录音中点击 **取消** 会丢弃本次录音。应用将单句 WebM/Opus 音频作为 multipart 文件提交至 `POST /v1/audio/transcriptions`，由 `sensevoice-int8` 识别，在设置中显示返回的文字。
 5. 点击 **测试朗读**，应用将包含当前时间的中文短句发送至 `POST /v1/audio/speech`，请求 `fish-s3-pro`、音色“筠有归”和 WAV 音频。K1 负责 Kokoro 回退，客户端用 Web Audio 播放返回的音频。无需安装 Windows 中文语音包或配置密钥。
-6. “无法连接 K1”时检查地址和局域网。请求超过 30 秒会提示超时。识别或合成服务返回错误时会显示 HTTP 状态码，未识别到文字时可重新录音。
+6. “无法连接”时检查地址和局域网。请求超过 30 秒会提示超时。识别或合成服务返回错误时会显示 HTTP 状态码，未识别到文字时可重新录音。
 
-Wake detection, one-shot recognition and spoken time are independent tests. The matcher keeps a short spectral template in RAM and compares new utterances with dynamic time warping. The app keeps recordings in memory and sends only explicitly requested single utterances to the configured service. System file picker controls follow the Windows display language. User-supplied card content appears verbatim.
+The matcher keeps a short spectral template in RAM and compares new utterances with dynamic time warping. Hiding to tray, stopping listening or restarting clears the template. The two speech tests use the configured ASR and TTS endpoints in either mode.
 
 ## Credits
 
@@ -66,11 +80,11 @@ Based on [MuseRooms Android](https://github.com/muserooms/android), MIT, © 2026
 
 ## Windows installer and tray
 
-Install NSIS 3.x and add its folder to PATH. Run `npm run installer:win` to create `out\MuseRooms-Setup-0.3.3-x64.exe`. Close any running copy before installing or uninstalling. Run the installer as the current user and open **MuseRooms** from Start. The default location is `%LOCALAPPDATA%\Programs\MuseRooms`.
+Install NSIS 3.x and add its folder to PATH. Run `npm run installer:win` to create `out\MuseRooms-Setup-0.4.0-x64.exe`. Close any running copy before installing or uninstalling. Run the installer as the current user and open **MuseRooms** from Start. The default location is `%LOCALAPPDATA%\Programs\MuseRooms`.
 
 Choose **显示设置 → 隐藏到托盘** to return to the desktop and allow normal display sleep. Click the red panda in the notification area to restore fullscreen. Right-click it to toggle **登录时启动** (packaged Windows app only) or quit. Sign-in launch is off by default. Remove the installed app from Windows Settings → Apps. Preferences are retained.
 
-## 0.3.3 守护启动
+## 0.4.0 守护启动
 
 - 先退出旧版和手动直启的实例。安装版从开始菜单打开，源码版运行上面的 `npm start`（编译后也可用 `npx electron .`）。两者都自动启用守护。命令返回只代表启动器完成交接。
 - Windows 使用当前登录用户的交互式计划任务 `MuseRooms-<SID>` 或 `MuseRooms-Source-<SID>`，允许电池供电，无执行时限。请用同一个已登录桌面的用户启动。托盘“登录时启动”仍为可选项，登录后启动器也会把守护进程交给计划任务。任务按需运行，无额外登录触发器。卸载时移除安装版任务。源码测试结束后可在任务计划程序中删除对应 Source 任务。
@@ -87,7 +101,7 @@ Choose **显示设置 → 隐藏到托盘** to return to the desktop and allow n
 
 ## Surface 验收与排查
 
-1. 退出旧版，安装 0.3.3，从开始菜单启动。在设置中把变暗时间改为 1 分钟，保存后让设备保持唤醒，静置 15–30 分钟。屏幕应变暗，触摸中央后时钟应显示当前时间。
+1. 退出旧版，安装 0.4.0，从开始菜单启动。在设置中把变暗时间改为 1 分钟，保存后让设备保持唤醒，静置 15–30 分钟。屏幕应变暗，触摸中央后时钟应显示当前时间。
 2. 试用 Alt+F4、切换窗口、隐藏到托盘并恢复、锁屏解锁、睡眠唤醒和旋转。检查每次返回后的时钟与卡片。托盘右键 **打开日志文件夹** 可查看 `%APPDATA%\muserooms-win\logs`。在 `main.log` 中确认 `idle dim` 前后主进程 PID 相同，期间没有新的 `startup` 或 `renderer ready`。启动时出现一次 `launcher handoff` 属于正常交接。
 3. 从 `watchdog.log` 最后一条 `watching kiosk` 行末读取主进程 PID。任务管理器 → 详细信息，核对该 PID 对应 MuseRooms.exe，单独结束它。保留方括号内 pid 所指的守护进程。几秒后应自动回到全屏，日志出现 `unexpected`、`restart scheduled` 和新的 `watching kiosk`。用 `main.log` 最后一条 `renderer ready` 行末的 PID 重复测试，应看到 `render-process-gone` 和新的 `renderer ready`，主进程 PID 保持不变。
 4. 用 Esc、右下角确认或托盘 **退出** 主动退出，等待 30 秒，确认没有重启。若仍有异常，保存两份日志和发生时间。每个日志由 electron-log 在约 2 MiB 时轮转。

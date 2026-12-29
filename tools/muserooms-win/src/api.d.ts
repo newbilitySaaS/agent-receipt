@@ -2,7 +2,11 @@ interface Preferences {
   room: string;
   widgets: string;
   minutes: number;
-  service: string;
+  mode: "muse" | "custom";
+  asr: string;
+  tts: string;
+  chat: string;
+  model: string;
 }
 
 type SpeechResult<T> = { value: T } | { error: string };
@@ -21,7 +25,9 @@ interface Window {
     choose(kind: "room" | "widgets"): Promise<string | undefined>;
     save(preferences: Preferences): Promise<Standby | string>;
     recognize(recording: ArrayBuffer): Promise<SpeechResult<string>>;
-    synthesize(): Promise<SpeechResult<ArrayBuffer>>;
+    callMuse(): Promise<string>;
+    answer(text: string): Promise<SpeechResult<string>>;
+    synthesize(text?: string): Promise<SpeechResult<ArrayBuffer>>;
     dimmed(): void;
     hide(): void;
     quit(): void;

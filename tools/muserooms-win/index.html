@@ -61,10 +61,29 @@
       <label for="minutes">闲置后调暗屏幕（分钟，填 0 关闭）</label>
       <input id="minutes" type="number" min="0" max="1440" required>
       <fieldset>
-        <legend>语音测试</legend>
-        <label for="service">K1 语音服务地址</label>
-        <input id="service" type="url" spellcheck="false" autocomplete="off" required>
-        <p>唤醒词仅在本机监听。单句录音和朗读文字会发送到 K1。</p>
+        <legend>语音呼叫</legend>
+        <label for="mode">唤醒后</label>
+        <select id="mode">
+          <option value="muse">接入 Muse</option>
+          <option value="custom">自定义呼叫模型</option>
+        </select>
+        <p id="museHint">请登录 Windows 版 Muse 并确认 Ctrl+Alt+Shift+空格可通话。挂断后自动返回，也可按 Ctrl+Alt+Home 返回。</p>
+        <div id="custom" hidden>
+          <label for="chat">模型接口（Chat Completions）</label>
+          <input type="url" id="chat" placeholder="https://…/v1/chat/completions">
+          <label for="model">模型名称</label>
+          <input id="model" autocomplete="off">
+          <p>每次唤醒录制一句话，识别文字发送给模型，回复发送至朗读接口。</p>
+        </div>
+        <details id="audioSettings">
+          <summary>识别和朗读接口（自定义模式及测试）</summary>
+          <label for="asr">识别接口（SenseVoice）</label>
+          <input type="url" id="asr" autocomplete="off">
+          <label for="tts">朗读接口（Fish）</label>
+          <input type="url" id="tts" autocomplete="off">
+        </details>
+        <p>唤醒词仅在本机监听。修改后请先保存。</p>
+        <button type="button" id="call">立即呼叫</button>
         <p id="voiceStatus" role="status">点击录制，说一次“你好小木”，停顿后再说一次即可唤醒。</p>
         <div class="row">
           <button type="button" id="listen">录制唤醒词</button>
