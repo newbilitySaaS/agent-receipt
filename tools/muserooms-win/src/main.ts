@@ -6,7 +6,7 @@ import { openLog } from "./logging";
 import { recognize } from "./speech";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, powerSaveBlocker, screen, shell, Tray } from "electron";
 import { readFile, rename, stat, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 
 const defaults: Preferences = { room: "", widgets: "", minutes: 5 };
 const settingsPath = join(app.getPath("userData"), "settings.json");
@@ -88,9 +88,10 @@ ipcMain.handle("choose", async (event, kind: string) => {
 
 ipcMain.handle("recognize", recognize);
 
-const logDirectory = join(app.getPath("userData"), "logs");
-const log = openLog(logDirectory, "main");
 const supervised = process.env.MUSEROOMS_SUPERVISED === "1" && process.connected === true;
+const logDirectory = (supervised && process.env.MUSEROOMS_LOG_DIRECTORY)
+  || join(app.getPath("userData"), "logs");
+const log = openLog(logDirectory, "main");
 let exitReason: string | undefined;
 let mainWindow: BrowserWindow | undefined;
 let tray: Tray;
@@ -299,11 +300,15 @@ app.on("quit", (_, code) => log.info("quit", { code, exitReason }));
 process.on("exit", code => log.info("process exit", code, exitReason || "unexpected"));
 if (process.platform === "win32") app.setAppUserModelId("MuseRooms");
 async function launchSupervisor() {
-  const args = [join(__dirname, "supervisor.js"), logDirectory, app.getAppPath()];
-  if (process.platform === "win32") return runWindowsTask(args, app.isPackaged);
+  // npm supplies the absolute Node runtime used to start this source build.
+  // Packaged scripts live inside app.asar and require Electron's Node runtime.
+  const node = process.argv.includes("--node-supervisor") ? process.env.npm_node_execpath : undefined;
+  const runtime = !app.isPackaged && node && isAbsolute(node) ? node : process.execPath;
+  const args = [join(__dirname, "supervisor.js"), logDirectory, app.getAppPath(), process.execPath];
+  if (process.platform === "win32") return runWindowsTask(runtime, args, app.isPackaged);
 
-  const supervisor = spawn(process.execPath, args, {
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+  const supervisor = spawn(runtime, args, {
+    env: runtime === process.execPath ? { ...process.env, ELECTRON_RUN_AS_NODE: "1" } : process.env,
     detached: true, windowsHide: true, stdio: "ignore"
   });
   await once(supervisor, "spawn");

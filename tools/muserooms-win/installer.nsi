@@ -1,6 +1,6 @@
 Unicode True
 Name "MuseRooms"
-OutFile "out\MuseRooms-Setup-0.3.1-x64.exe"
+OutFile "out\MuseRooms-Setup-0.3.2-x64.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\MuseRooms"
 !define uninstallKey "Software\Microsoft\Windows\CurrentVersion\Uninstall\MuseRooms"
@@ -15,7 +15,7 @@ Section "MuseRooms"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\MuseRooms.lnk" "$INSTDIR\MuseRooms.exe"
   WriteRegStr HKCU "${uninstallKey}" "DisplayName" "MuseRooms"
-  WriteRegStr HKCU "${uninstallKey}" "DisplayVersion" "0.3.1"
+  WriteRegStr HKCU "${uninstallKey}" "DisplayVersion" "0.3.2"
   WriteRegStr HKCU "${uninstallKey}" "DisplayIcon" "$INSTDIR\MuseRooms.exe"
   WriteRegStr HKCU "${uninstallKey}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd

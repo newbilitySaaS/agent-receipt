@@ -4,17 +4,18 @@ import respawn = require("respawn");
 import { createWatchdogTimer } from "watchdog-timer";
 import { openLog } from "./logging";
 
-// Run under Electron's Node runtime, outside the kiosk's process and event loop.
-const [, , logDirectory, appPath] = process.argv;
+// Standalone Node cannot launch the Electron UI using its own executable.
+const [, , logDirectory, appPath, kioskExecutable = process.execPath] = process.argv;
 const log = openLog(logDirectory, "watchdog");
-if (!appPath || !isAbsolute(appPath)) {
-  log.error("Missing absolute kiosk app path", appPath);
+if (!appPath || !isAbsolute(appPath) || !isAbsolute(kioskExecutable)) {
+  log.error("Expected absolute kiosk paths", { kioskExecutable, appPath });
   process.exit(1);
 }
-log.info("supervisor starting", { executable: process.execPath, appPath });
+log.info("supervisor starting", { runtime: process.execPath, kioskExecutable, appPath, logDirectory });
 delete process.env.ELECTRON_RUN_AS_NODE;
 process.env.MUSEROOMS_SUPERVISED = "1";
-const monitor = respawn([process.execPath, appPath], {
+process.env.MUSEROOMS_LOG_DIRECTORY = logDirectory;
+const monitor = respawn([kioskExecutable, appPath], {
   stdio: ["ignore", "ignore", "ignore", "ipc"],
   sleep: [2000, 5000, 15000],
   maxRestarts: 5

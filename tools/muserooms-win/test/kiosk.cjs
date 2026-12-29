@@ -11,6 +11,8 @@ fs.mkdirSync(path.join(root, "out"), { recursive: true });
 const profile = fs.mkdtempSync(path.join(root, "out", "test-profile-"));
 app.setPath("userData", profile);
 app.setAppPath(root);
+// Task Scheduler starts outside the project, without a local package.json.
+process.chdir(require("node:os").tmpdir());
 process.env.MUSEROOMS_LIFECYCLE_TEST = "1";
 fs.writeFileSync(path.join(profile, "settings.json"), JSON.stringify({
   minutes: 1, room: "", widgets: ""
@@ -58,7 +60,7 @@ async function run() {
   const [, next] = await replacement;
   await once(next.webContents, "did-finish-load");
   const log = fs.readFileSync(path.join(profile, "logs", "main.log"), "utf8");
-  for (const event of ["window close blocked", "before-quit blocked", "idle dim",
+  for (const event of ["startup", "window close blocked", "before-quit blocked", "idle dim",
     "render-process-gone", "window-all-closed recreating window"]) {
     assert(log.includes(event), event);
   }
