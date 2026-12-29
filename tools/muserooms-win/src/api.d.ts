@@ -18,6 +18,7 @@ interface Window {
     choose(kind: "room" | "widgets"): Promise<string | undefined>;
     save(preferences: Preferences): Promise<Standby | string>;
     recognize(): Promise<string>;
+    dimmed(): void;
     hide(): void;
     quit(): void;
   };

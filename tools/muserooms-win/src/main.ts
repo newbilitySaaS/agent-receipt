@@ -1,5 +1,8 @@
+import { spawn } from "node:child_process";
+import { createWatchdogTimer } from "watchdog-timer";
+import { openLog } from "./logging";
 import { recognize } from "./speech";
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerSaveBlocker, Tray } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, powerSaveBlocker, screen, shell, Tray } from "electron";
 import { readFile, rename, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -82,18 +85,44 @@ ipcMain.handle("choose", async (event, kind: string) => {
 });
 
 ipcMain.handle("recognize", recognize);
-ipcMain.on("quit", () => app.quit());
-app.on("window-all-closed", () => app.quit());
 
+const logDirectory = join(app.getPath("userData"), "logs");
+const log = openLog(logDirectory, "main");
+const supervised = process.env.MUSEROOMS_SUPERVISED === "1";
+let exitReason: string | undefined;
+let mainWindow: BrowserWindow | undefined;
 let tray: Tray;
+let hiddenToTray = false;
 
-function configureTray(window: BrowserWindow) {
-  function show() {
-    window.show();
-    window.setKiosk(true);
-    window.focus();
+function notifySupervisor(message: string) {
+  if (supervised && process.connected) process.send?.(message);
+}
+
+function quit(reason: string) {
+  if (exitReason) return;
+  exitReason = reason;
+  log.info("quit requested", reason);
+  if (supervised && process.connected && process.send) {
+    // Flush the intent through the pipe before tearing down the event loop.
+    process.send("stop:" + reason, undefined, undefined, (error) => {
+      if (error) log.error("could not notify supervisor", error);
+      app.quit();
+    });
+  } else {
+    app.quit();
   }
+}
 
+function show() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  hiddenToTray = false;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.setKiosk(true);
+  mainWindow.focus();
+}
+
+function configureTray() {
   tray = new Tray(join(app.getAppPath(), "tray.png"));
   tray.setToolTip("MuseRooms");
   tray.on("click", show);
@@ -105,40 +134,184 @@ function configureTray(window: BrowserWindow) {
       checked: app.getLoginItemSettings().openAtLogin,
       click: item => app.setLoginItemSettings({ name: "MuseRooms", openAtLogin: item.checked })
     },
-    { label: "退出", click: () => app.quit() }
+    { label: "打开日志文件夹", click: () => void shell.openPath(logDirectory) },
+    { label: "退出", click: () => quit("tray") }
   ]));
-  ipcMain.on("hide", () => window.hide());
-  app.on("second-instance", show);
 }
 
-if (process.platform === "win32") app.setAppUserModelId("MuseRooms");
-if (!app.requestSingleInstanceLock()) {
-  app.quit();
-} else {
-  void app.whenReady().then(createWindow);
+function monitorRenderer(window: BrowserWindow) {
+  const contents = window.webContents;
+  const health = createWatchdogTimer({
+    timeout: 30000,
+    onTimeout({ consequentTimeouts }) {
+      if (exitReason || contents.isDestroyed()) return;
+      log.warn("renderer missed health check", consequentTimeouts);
+      if (consequentTimeouts === 2) {
+        // Electron guarantees a fresh renderer when these calls are paired.
+        contents.forcefullyCrashRenderer();
+        contents.reload();
+      } else if (consequentTimeouts > 2) {
+        log.error("renderer recovery stalled, replacing window");
+        window.destroy();
+      }
+    }
+  });
+  // Send from the main loop so background renderer timer throttling is harmless.
+  const probe = setInterval(() => {
+    if (!contents.isDestroyed() && !contents.isCrashed()) contents.send("health-check");
+  }, 5000);
+  const reset = () => health.reset();
+  contents.ipc.on("responsive", reset);
+  powerMonitor.on("resume", reset);
+  contents.on("unresponsive", () => log.warn("renderer unresponsive"));
+  contents.on("responsive", () => log.info("renderer responsive"));
+  contents.on("console-message", event => {
+    if (event.level === "error") {
+      log.error("renderer error", event.message, event.sourceId, event.lineNumber);
+    }
+  });
+  contents.on("preload-error", (_, _file, error) => log.error("preload failed", error));
+  contents.on("render-process-gone", (_, details) => {
+    log.error("render-process-gone", details);
+    if (exitReason) return;
+    health.reset();
+    setTimeout(() => {
+      if (!exitReason && !contents.isDestroyed() && contents.isCrashed()) {
+        log.info("reloading renderer");
+        contents.reload();
+      }
+    }, 1500);
+  });
+  contents.on("did-finish-load", () => log.info("renderer ready", contents.getOSProcessId()));
+  contents.once("destroyed", () => {
+    log.info("renderer contents destroyed", exitReason || "window replacement");
+    clearInterval(probe);
+    powerMonitor.off("resume", reset);
+    health.destroy();
+  });
 }
 
 function createWindow() {
   const window = new BrowserWindow({
-    frame: false, fullscreen: true, kiosk: true, backgroundColor: "#10212a",
+    frame: false, fullscreen: true, kiosk: true, show: !hiddenToTray, backgroundColor: "#10212a",
     webPreferences: {
       preload: join(__dirname, "preload.js"),
       nodeIntegration: false, contextIsolation: true, sandbox: true
     }
   });
+  mainWindow = window;
   window.removeMenu();
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", event => event.preventDefault());
   window.webContents.on("before-input-event", (_, input) => {
-    if (input.type === "keyDown" && input.key === "Escape") app.quit();
+    if (input.type === "keyDown" && input.key === "Escape" && !input.isAutoRepeat) quit("Escape");
   });
-  configureTray(window);
-  let blocker = powerSaveBlocker.start("prevent-display-sleep");
-  window.on("hide", () => powerSaveBlocker.stop(blocker));
-  window.on("show", () => {
-    if (!powerSaveBlocker.isStarted(blocker)) {
-      blocker = powerSaveBlocker.start("prevent-display-sleep");
-    }
+  window.on("close", event => {
+    log.info("window close", exitReason || "blocked");
+    if (!exitReason) event.preventDefault();
   });
-  window.loadFile(join(app.getAppPath(), "index.html"));
+  window.on("query-session-end", () => log.info("Windows query-session-end"));
+  window.on("session-end", () => {
+    exitReason = "Windows session-end";
+    log.info(exitReason);
+    notifySupervisor("stop:" + exitReason);
+  });
+  window.on("minimize", () => log.info("minimized"));
+  window.on("restore", () => log.info("restored"));
+  window.on("blur", () => log.info("blur"));
+  window.on("focus", () => log.info("focus"));
+  let blocker: number | undefined;
+  function preventSleep() {
+    if (blocker === undefined) blocker = powerSaveBlocker.start("prevent-display-sleep");
+  }
+  function release() {
+    if (blocker !== undefined) powerSaveBlocker.stop(blocker);
+    blocker = undefined;
+  }
+  if (!hiddenToTray) preventSleep();
+  window.on("hide", () => {
+    log.info("hide", { hiddenToTray });
+    release();
+  });
+  window.on("show", preventSleep);
+  window.on("closed", () => {
+    log.info("window closed", exitReason || "unexpected");
+    release();
+    mainWindow = undefined;
+  });
+  monitorRenderer(window);
+  void window.loadFile(join(app.getAppPath(), "index.html"));
+}
+
+function startKiosk() {
+  if (!app.requestSingleInstanceLock()) {
+    quit("duplicate instance");
+    return;
+  }
+  app.on("second-instance", show);
+  app.on("before-quit", event => {
+    log.info("before-quit", exitReason || "blocked");
+    if (!exitReason) event.preventDefault();
+  });
+  app.on("will-quit", () => log.info("will-quit", exitReason));
+  app.on("window-all-closed", () => {
+    log.info("window-all-closed", exitReason || "recreating window");
+    if (!exitReason) setImmediate(() => {
+      if (!exitReason && !mainWindow) createWindow();
+    });
+  });
+  app.on("child-process-gone", (_, details) => log.error("child-process-gone", details));
+  ipcMain.on("dimmed", () => log.info("idle dim"));
+  ipcMain.on("hide", () => {
+    hiddenToTray = true;
+    mainWindow?.hide();
+  });
+  ipcMain.on("quit", async () => {
+    if (!mainWindow) return;
+    const answer = await dialog.showMessageBox(mainWindow, {
+      message: "确定要退出 MuseRooms 吗？", buttons: ["取消", "退出"], defaultId: 0, cancelId: 0
+    });
+    if (answer.response === 1) quit("corner confirmed");
+  });
+  if (supervised) {
+    notifySupervisor("alive");
+    setInterval(() => {
+      if (mainWindow && !mainWindow.isDestroyed()) notifySupervisor("alive");
+    }, 5000);
+  }
+  void app.whenReady().then(() => {
+    powerMonitor.on("suspend", () => log.info("suspend"));
+    powerMonitor.on("resume", () => log.info("resume"));
+    powerMonitor.on("lock-screen", () => log.info("lock-screen"));
+    powerMonitor.on("unlock-screen", () => log.info("unlock-screen"));
+    screen.on("display-added", () => log.info("display added"));
+    screen.on("display-removed", () => log.info("display removed"));
+    screen.on("display-metrics-changed", (_, _display, metrics) => log.info("display changed", metrics));
+    createWindow();
+    configureTray();
+  });
+}
+
+log.info("startup", app.getVersion(), { supervised, packaged: app.isPackaged });
+app.on("quit", (_, code) => log.info("quit", { code, exitReason }));
+process.on("exit", code => log.info("process exit", code, exitReason || "unexpected"));
+if (process.platform === "win32") app.setAppUserModelId("MuseRooms");
+if (app.isPackaged && !supervised) {
+  // Hand off the first launch (including Windows sign-in) before creating any UI.
+  const supervisor = spawn(process.execPath, [join(__dirname, "supervisor.js"), logDirectory], {
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+    detached: true, windowsHide: true, stdio: "ignore"
+  });
+  supervisor.once("error", error => {
+    log.error("supervisor launch failed, starting kiosk directly", error);
+    startKiosk();
+  });
+  supervisor.once("spawn", () => {
+    supervisor.unref();
+    exitReason = "launcher handoff";
+    log.info(exitReason, supervisor.pid);
+    app.exit(0);
+  });
+} else {
+  startKiosk();
 }

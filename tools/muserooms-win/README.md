@@ -25,7 +25,7 @@ Copy the entire `MuseRooms-win32-x64` folder to the tablet. The executable is un
 ## Controls and data
 
 - Tap the sliders at top right to open settings. Browse for files, then tap **保存**. **重置** clears a path so the next save restores that sample. **取消** discards edits.
-- Press **Esc** to quit the app or tap the bottom-right 64 × 64 CSS pixels on standby. Windows shortcuts and system controls remain available. This kiosk runs in the user’s desktop session.
+- Press **Esc** to quit the app or tap the bottom-right 64 × 64 CSS pixels on standby and confirm **退出**. Windows shortcuts and system controls remain available. This kiosk runs in the user’s desktop session.
 - After five idle minutes the app darkens the screen with a black overlay. Touch, pointer movement, scrolling or a key restores brightness. Set 0 to disable dimming or choose 1–1440 whole minutes. Electron requests that Windows keep the display awake while running. The overlay leaves hardware brightness and Windows power policies alone.
 - Use a PNG or JPEG up to 16 MiB for the room. A landscape 3:2 image with the avatar right of center works best. The image fills the room area and crops at the edges.
 - Choose a UTF-8 JSON file up to 256 KiB containing two nonempty strings. Copy [widgets.json](widgets.json) to an editable location or use this example. Longer text scrolls inside each card.
@@ -64,6 +64,15 @@ Based on [MuseRooms Android](https://github.com/muserooms/android), MIT, © 2026
 
 ## Windows installer and tray
 
-Install NSIS 3.x and add its folder to PATH. Run `npm run installer:win` to create `out\MuseRooms-Setup-0.2.0-x64.exe`. Close any running copy before installing or uninstalling. Run the installer as the current user and open **MuseRooms** from Start. The default location is `%LOCALAPPDATA%\Programs\MuseRooms`.
+Install NSIS 3.x and add its folder to PATH. Run `npm run installer:win` to create `out\MuseRooms-Setup-0.3.0-x64.exe`. Close any running copy before installing or uninstalling. Run the installer as the current user and open **MuseRooms** from Start. The default location is `%LOCALAPPDATA%\Programs\MuseRooms`.
 
 Choose **显示设置 → 隐藏到托盘** to return to the desktop and allow normal display sleep. Click the red panda in the notification area to restore fullscreen. Right-click it to toggle **登录时启动** (packaged Windows app only) or quit. Sign-in launch is off by default. Remove the installed app from Windows Settings → Apps. Preferences are retained.
+
+## Surface 验收与排查
+
+1. 退出旧版，安装 0.3.0，从开始菜单启动。在设置中把变暗时间改为 1 分钟，保存后让设备保持唤醒，静置 15–30 分钟。屏幕应变暗，触摸中央后时钟应显示当前时间。
+2. 试用 Alt+F4、切换窗口、隐藏到托盘并恢复、锁屏解锁、睡眠唤醒和旋转。检查每次返回后的时钟与卡片。托盘右键 **打开日志文件夹** 可查看 `%APPDATA%\muserooms-win\logs`。在 `main.log` 中确认 `idle dim` 前后主进程 PID 相同，期间没有新的 `startup` 或 `renderer ready`。启动时出现一次 `launcher handoff` 属于正常交接。
+3. 从 `watchdog.log` 最后一条 `watching kiosk` 行末读取主进程 PID。任务管理器 → 详细信息，核对该 PID 对应 MuseRooms.exe，单独结束它。保留方括号内 pid 所指的守护进程。几秒后应自动回到全屏，日志出现 `unexpected`、`restart scheduled` 和新的 `watching kiosk`。用 `main.log` 最后一条 `renderer ready` 行末的 PID 重复测试，应看到 `render-process-gone` 和新的 `renderer ready`，主进程 PID 保持不变。
+4. 用 Esc、右下角确认或托盘 **退出** 主动退出，等待 30 秒，确认没有重启。若仍有异常，保存两份日志和发生时间。每个日志由 electron-log 在约 2 MiB 时轮转。
+
+Run `npm run test:kiosk` in a graphical session for the isolated lifecycle regression test. It exercises close and quit interception, simulated power events, dimming, renderer crash recovery, window recreation and log output. Use the packaged app to exercise the external supervisor.

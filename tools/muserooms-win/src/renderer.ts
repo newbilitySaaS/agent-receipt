@@ -12,7 +12,10 @@ function restartTimer() {
   document.body.classList.remove("dim");
   window.clearTimeout(timer);
   if (current?.minutes) {
-    timer = window.setTimeout(() => document.body.classList.add("dim"), current.minutes * 60000);
+    timer = window.setTimeout(() => {
+      document.body.classList.add("dim");
+      kiosk.dimmed();
+    }, current.minutes * 60000);
   }
 }
 

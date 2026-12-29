@@ -24,3 +24,13 @@ Estimates are relative engineering difficulty for a working Windows integration,
 | Phone gate | Medium–high | Track a selected paired phone through disconnects and suspend, then enforce presence at conversation start. iPhone call and notification integration adds separate permissions and device testing. |
 
 Generated room videos, voice conversations and captions, remotely supplied widgets, notices, scheduled content, machine-wide startup and OS-level lockdown are also outside this standby port.
+
+## Kiosk recovery
+
+The former last-window handler quit unconditionally. Ordinary close and unsolicited quit requests are now blocked. Losing the window recreates it. Idle only dims. Focus, display topology, lock and suspend events are diagnostic. Electron requests display wakefulness while visible. Windows controls physical panel power and session termination.
+
+- [electron-log](https://github.com/megahertz/electron-log) supplies synchronous rotating files and uncaught exception and rejection handling. Electron supplies renderer console errors and process termination details.
+- [respawn](https://github.com/mafintosh/respawn) manages the packaged kiosk as a child of a separate Electron Node process. It provides restart scheduling and a rapid failure limit without a separate service installation. An unexpected exit, including status zero, triggers retries after 2, 5, then 15 seconds, up to five rapid retries. Explicit exit, duplicate launch and Windows session end signal a stop. Terminating the entire process tree also ends supervision.
+- [watchdog-timer](https://www.npmjs.com/package/watchdog-timer) tracks 5-second IPC heartbeats independently of the event loop under observation. Two consecutive 30-second misses trigger main process replacement or renderer crash and reload. Another missed renderer check replaces the window if recovery stalls. A renderer crash normally reloads after 1.5 seconds. Recovery clears in-memory voice enrollment.
+
+Linux fault injection exercised process termination, suspended processes and simulated power events. Native Windows sleep, display power transitions, Chinese speech components and the Surface resource budget require hardware validation.
