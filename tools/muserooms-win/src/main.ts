@@ -6,7 +6,7 @@ import { createWatchdogTimer } from "watchdog-timer";
 import { openLog } from "./logging";
 import { answer, defaultService, recognize, endpoint, synthesize } from "./speech";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, powerSaveBlocker, screen, shell, Tray } from "electron";
-import { renameSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { readFile, rename, stat, writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 
@@ -152,20 +152,30 @@ ipcMain.handle("load-wake", async () => {
 });
 
 ipcMain.handle("save-wake", (_, profile: WakeProfile | null) => {
-  if (profile === null) {
-    rmSync(wakePath, { force: true });
-    log.info("wake template deleted");
-    return;
+  try {
+    if (profile === null) {
+      rmSync(wakePath, { force: true });
+      log.info("wake template deleted");
+      return;
+    }
+    log.info("wake template save requested");
+    if (!validWake(profile)) throw new Error("Invalid wake template");
+    const temporary = wakePath + ".tmp";
+    const serialized = JSON.stringify(profile);
+    writeFileSync(temporary, serialized, { mode: 0o600, flush: true });
+    renameSync(temporary, wakePath);
+    if (readFileSync(wakePath, "utf8") !== serialized) throw new Error("Wake template readback mismatch");
+    log.info("wake template saved and verified", {
+      enabled: profile.enabled, threshold: profile.threshold, frames: profile.frames.length
+    });
+  } catch (error) {
+    log.error("wake template write failed", error);
+    throw error;
   }
-  if (!validWake(profile)) throw new Error("Invalid wake template");
-  // Serialize the small, infrequent writes and atomically replace the last good enrollment.
-  const temporary = wakePath + ".tmp";
-  writeFileSync(temporary, JSON.stringify(profile), { mode: 0o600 });
-  renameSync(temporary, wakePath);
-  log.info("wake template saved", { enabled: profile.enabled, threshold: profile.threshold });
 });
 
 ipcMain.on("wake-event", (_, event: WakeEvent, reason?: string) => {
+  if (event === "wake recording") log.info(event, reason?.slice(0, 96));
   if (event === "mic error") log.warn(event, reason?.slice(0, 64));
   if (event === "wake detected" || event === "wake listening") log.info(event);
 });

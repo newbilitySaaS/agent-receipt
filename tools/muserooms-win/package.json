@@ -1,6 +1,6 @@
 {
   "name": "muserooms-win",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "private": true,
   "main": "dist/main.js",
   "scripts": {
@@ -8,7 +8,7 @@
     "build": "tsc",
     "start": "npm run build && electron .",
     "start:node": "npm run build && electron . --node-supervisor",
-    "package:win": "npm run build && electron-packager . MuseRooms --platform=win32 --arch=x64 --out=out --overwrite --asar --ignore=\"^/(src|test|installer.nsi|tsconfig.json|package-lock.json|out|dist/.*[.]png|[.]gitignore)(/|$)\"",
+    "package:win": "npm run build && electron-packager . MuseRooms --platform=win32 --arch=x64 --out=out --overwrite --asar --extra-resource=muse-window.cs --ignore=\"^/(src|test|muse-window[.]cs|installer.nsi|tsconfig.json|package-lock.json|out|dist/.*[.]png|[.]gitignore)(/|$)\"",
     "installer:win": "npm run package:win && makensis installer.nsi",
     "test:kiosk": "npm run build && electron test/kiosk.cjs",
     "test:wake": "npm run build && node test/wake.cjs"

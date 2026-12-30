@@ -192,3 +192,5 @@ select { background: #14222b; }
 summary { cursor: pointer; margin: .8rem 0; }
 #call { width: 100%; margin-bottom: .8rem; }
 fieldset p { font-size: .9rem; overflow-wrap: anywhere; }
+#level { display: block; width: 100%; height: 1.2rem; }
+#finishWake { display: block; width: 100%; background: var(--gold); color: #291c0e; margin: .6rem 0; font-weight: 700; }

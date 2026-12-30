@@ -1,4 +1,5 @@
-import { app, BrowserWindow, globalShortcut, powerSaveBlocker } from "electron";
+import { app, BrowserWindow, globalShortcut, powerSaveBlocker, screen } from "electron";
+import { createInterface } from "node:readline";
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -13,20 +14,29 @@ export async function callMuse(window: BrowserWindow, log: (message: string) => 
   if (process.platform !== "win32") return "请在 Windows 上使用 Muse 通话。";
   if (cancel) return "Muse 正在通话。";
   const script = readFileSync(join(app.getAppPath(), "muse.ps1"), "utf8");
+  const display = screen.getDisplayMatching(window.getBounds());
+  const target = screen.dipToScreenRect(window, display.bounds);
   const child = spawn("powershell.exe", [
     "-NoProfile", "-NonInteractive", "-STA", "-EncodedCommand",
     Buffer.from(script, "utf16le").toString("base64")
-  ], { windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
+  ], {
+    windowsHide: true, stdio: ["pipe", "pipe", "ignore"],
+    env: {
+      ...process.env,
+      MUSE_WINDOW_SOURCE: join(app.isPackaged ? process.resourcesPath : app.getAppPath(), "muse-window.cs"),
+      MUSE_SCREEN: [target.x, target.y, target.width, target.height].join(",")
+    }
+  });
   const shortcut = "Control+Alt+Home";
   const blocker = powerSaveBlocker.start("prevent-display-sleep");
   let manual = false;
-  let connected = false;
+  let selected = false;
   const result = new Promise<string>(resolve => {
     child.once("error", () => resolve("无法启动 Windows 通话助手。"));
     child.once("close", code => {
       log("Muse helper closed " + code);
       if (manual) return resolve("已返回待机，请确认 Muse 已挂断。");
-      if (code === 0 && connected) return resolve("通话已结束。");
+      if (code === 0 && selected) return resolve("通话窗口已关闭或通话控件已消失。");
       if (code === 2) return resolve("请安装并打开 Muse，登录后重试。");
       if (code === 3) return resolve("Muse 已在通话中。");
       resolve("无法确认通话，请检查 Muse 通话快捷键和麦克风权限。");
@@ -40,11 +50,10 @@ export async function callMuse(window: BrowserWindow, log: (message: string) => 
   const registered = globalShortcut.register(shortcut, returnFromMuse);
   if (!registered) log("Muse return shortcut unavailable, use tray");
   const startup = setTimeout(() => child.kill(), 45000);
-  child.stdout.on("data", data => {
-    const status = data.toString().trim();
+  createInterface({ input: child.stdout }).on("line", status => {
     log("Muse UI " + status);
-    if (status.includes("connected")) {
-      connected = true;
+    if (status.startsWith("selected ")) {
+      selected = true;
       clearTimeout(startup);
     }
   });

@@ -33,8 +33,9 @@ function run() {
   fs.mkdirSync(path.join(root, "out"), { recursive: true });
   const dir = fs.mkdtempSync(path.join(root, "out", "wake-"));
   makeMicrophone(path.join(dir, "mic.wav"));
-  for (const stage of ["enroll", "restart", "paused", "denied", "delete", "corrupt"]) {
+  for (const stage of ["failed", "enroll", "restart", "paused", "denied", "delete", "corrupt"]) {
     const file = path.join(dir, "wake.json");
+    if (stage === "failed") fs.mkdirSync(file + ".tmp");
     if (stage === "corrupt") fs.writeFileSync(file, '{"version":1,"frames":[]}');
     const result = spawnSync(require("electron"), [__filename, dir, stage], {
       stdio: "inherit", timeout: 25000
@@ -43,8 +44,15 @@ function run() {
     const log = fs.readFileSync(path.join(dir, "logs", "main.log"), "utf8");
     const events = log.split("[pid=" + result.pid + "]").slice(1).join("");
     if (stage === "enroll") {
-      assert.match(events, /wake template saved/);
+      assert.match(events, /wake recording.*microphone ready/);
+      assert.match(events, /wake recording.*finish frames=/);
+      assert.match(events, /wake template saved and verified/);
       assert.equal(JSON.parse(fs.readFileSync(file)).threshold, .18);
+    }
+    if (stage === "failed") {
+      assert.match(events, /wake template write failed/);
+      assert(!fs.existsSync(file));
+      fs.rmdirSync(file + ".tmp");
     }
     if (stage === "restart") {
       assert.match(events, /wake template loaded/);
@@ -87,9 +95,17 @@ async function stageTest(app, dir, stage) {
     throw new Error(stage + " timed out: " + condition + " " + await js("voiceStatus.textContent"));
   }
   await until("!listen.disabled");
-  if (stage === "enroll") {
+  if (stage === "enroll" || stage === "failed") {
     await js("settings.click(); listen.click()");
-    await until("voiceStatus.textContent.includes('录制成功')");
+    await until("!enrollment.hidden && !finishWake.disabled && level.value > 0");
+    await until("voiceStatus.textContent.includes('已录到')");
+    assert(!fs.existsSync(path.join(dir, "wake.json")));
+    await js("finishWake.click()");
+    if (stage === "failed") {
+      await until("voiceStatus.textContent.includes('失败') && !listen.disabled");
+      return;
+    }
+    await until("voiceStatus.textContent.includes('录制成功') && !save.disabled");
     await js("save.click()");
     await until("!document.querySelector('dialog').open");
   } else if (stage === "restart") {

@@ -5,7 +5,7 @@ interface WakeProfile {
   enabled: boolean;
 }
 
-type WakeEvent = "wake detected" | "mic error" | "wake listening";
+type WakeEvent = "wake recording" | "wake detected" | "mic error" | "wake listening";
 
 interface Preferences {
   room: string;

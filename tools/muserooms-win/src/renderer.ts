@@ -84,11 +84,14 @@ element("chooseRoom").onclick = () => choose("room", imagePath);
 element("chooseWidgets").onclick = () => choose("widgets", jsonPath);
 element("resetRoom").onclick = () => imagePath.value = "";
 element("resetWidgets").onclick = () => jsonPath.value = "";
-element("cancel").onclick = () => dialog.close();
+element("cancel").onclick = () => {
+  if (listener.active && !listener.enrolled) void changeWake("stop");
+  dialog.close();
+};
 
 document.querySelector("form")!.onsubmit = async event => {
   event.preventDefault();
-  if (save.disabled) return;
+  if (save.disabled || changingWake || (listener.active && !listener.enrolled)) return;
   save.disabled = true;
   try {
     const result = await kiosk.save({
@@ -127,12 +130,21 @@ const listen = element("listen") as HTMLButtonElement;
 const recognize = element("recognize") as HTMLButtonElement;
 const speak = element("speak") as HTMLButtonElement;
 const voiceStatus = element("voiceStatus");
+const finishWake = element("finishWake") as HTMLButtonElement;
+const enrollment = element("enrollment");
+const level = element("level") as HTMLMeterElement;
+const duration = element("duration");
 const indicator = element("listening");
 let wakeTimeout: number | undefined;
 
 function updateControls() {
   const locked = !ready || changingWake || listener.pending;
-  call.disabled = hide.disabled = listen.disabled = forget.disabled = locked;
+  const recording = listener.active && !listener.enrolled;
+  enrollment.hidden = !recording;
+  finishWake.disabled = listen.disabled = forget.disabled = locked;
+  call.disabled = hide.disabled = locked || recording;
+  save.disabled = recording || changingWake;
+  (element("cancel") as HTMLButtonElement).disabled = changingWake;
   recognize.disabled = speak.disabled = locked || listener.active;
   forget.hidden = !listener.enrolled;
   if (listener.active) listen.textContent = listener.enrolled ? "停止监听" : "取消录制";
@@ -149,15 +161,19 @@ const listener = new WakeListener(message => {
     kiosk.wakeEvent("wake detected");
     void runVoice("call");
   }
+}, (rms, frames) => {
+  level.value = Math.min(100, Math.round(500 * rms));
+  duration.textContent = frames > 80 ? "录音过长，请取消重录" : "· 有效语音 " + (frames * .032).toFixed(1) + " 秒";
 });
 updateControls();
 
-async function changeWake(action: "start" | "stop" | "forget") {
+async function changeWake(action: "start" | "stop" | "forget" | "finish") {
   changingWake = true;
   updateControls();
   try {
     if (action === "start") voiceStatus.textContent = "正在打开麦克风…";
     await listener[action]();
+    if (action === "start" && !enrollment.hidden) finishWake.scrollIntoView({ block: "center" });
   } finally {
     changingWake = false;
     updateControls();
@@ -165,6 +181,7 @@ async function changeWake(action: "start" | "stop" | "forget") {
 }
 
 listen.onclick = () => changeWake(listener.active ? "stop" : "start");
+finishWake.onclick = () => changeWake("finish");
 forget.onclick = () => changeWake("forget");
 
 document.addEventListener("visibilitychange", () => {
